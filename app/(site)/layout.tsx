@@ -3,6 +3,7 @@ import Footer from "@/app/components/Footer";
 import PageTransition from "@/app/components/PageTransition";
 import SmoothScroll from "@/app/components/SmoothScroll";
 import StickyMobileCta from "@/app/components/StickyMobileCta";
+import { PlannerProvider } from "@/app/components/planner/PlannerProvider";
 
 export default function SiteLayout({
   children,
@@ -11,6 +12,7 @@ export default function SiteLayout({
 }>) {
   return (
     <SmoothScroll>
+      <PlannerProvider>
       {/* First thing in the tab order: lets a keyboard or screen reader user
           jump the whole navigation. Visible only while focused. */}
       <a
@@ -27,6 +29,7 @@ export default function SiteLayout({
       </main>
       <Footer />
       <StickyMobileCta />
+      </PlannerProvider>
     </SmoothScroll>
   );
 }

@@ -6,6 +6,7 @@ import { motion, useScroll, useTransform } from "framer-motion";
 import Statement from "./Statement";
 import PartnerLogos from "@/app/components/PartnerLogos";
 import { wordmarkFont } from "@/app/fonts";
+import HeroPlannerBar from "./HeroPlannerBar";
 
 export default function HomeHero() {
   const containerRef = useRef(null);
@@ -64,6 +65,10 @@ export default function HomeHero() {
               </div>
             </motion.div>
           </motion.div>
+
+          {/* Layer 3: the trip planner bar. Its own layer, outside the
+              screen-blended one above, which would blend black to white. */}
+          <HeroPlannerBar progress={scrollYProgress} />
 
         </div>
       </div>
