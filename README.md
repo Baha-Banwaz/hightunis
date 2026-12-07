@@ -40,6 +40,7 @@ Create `.env.local` (and set the same values in Vercel → Project → Settings 
 2. Run `supabase-migration-security.sql` on the **existing** project to lock down Row Level Security and add indexes. Public visitors can only read published content and submit contact inquiries; all admin writes go through `/api/admin/*` with the service role.
 
 3. For the AI trip planner, run `supabase-phase8-ai-planner.sql` (rollback: `supabase-phase8-ai-planner-ROLLBACK.sql`). It adds `destinations`, `partner_stays`, `transfer_prices` (seeded with **placeholder** prices to replace), `planner_sessions` and `planner_messages`, all service-role only, plus `plan` and `planner_session_id` columns on `inquiries`.
+4. Then run `supabase-phase8b-planner-fixes.sql`: it narrows the Sahara search area to Douz and Ksar Ghilane (one `UPDATE`, nothing else).
 
 ## AI trip planner
 

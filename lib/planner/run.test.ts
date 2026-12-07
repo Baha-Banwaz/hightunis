@@ -183,6 +183,7 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
     globalThis.fetch = realFetch;
   });
   const errors = t.mock.method(console, "error", () => {});
+  const infos = t.mock.method(console, "info", () => {});
   const events: PlannerEvent[] = [];
   const saved: any[] = [];
   await runPlannerTurn({
@@ -199,12 +200,13 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
   });
 
   // Requests to the model
-  assert.equal(requests.length, 3, "three model rounds");
+  assert.equal(requests.length, 2, "two model rounds: searches, then the plan; nothing after submit_plan");
   const r0 = requests[0];
   assert.equal(r0.model, "claude-sonnet-5-5");
   assert.equal(r0.stream, true);
   assert.equal(r0.fallbacks, "default");
-  assert.deepEqual(r0.output_config, { effort: "medium" });
+  assert.deepEqual(r0.output_config, { effort: "low" });
+  assert.deepEqual(r0.cache_control, { type: "ephemeral" }, "automatic caching of the conversation");
   assert.ok(
     r0.tools.every((t: any) => t.eager_input_streaming === true),
     "eager streaming on every tool",
@@ -235,7 +237,7 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
     .filter((e) => e.type === "text")
     .map((e: any) => e.delta)
     .join("");
-  assert.equal(text, "Let me look at Djerba for you.Here is your plan. Shall I make it cheaper?");
+  assert.equal(text, "Let me look at Djerba for you.");
   const plan = (events.find((e) => e.type === "plan") as any).plan;
   assert.equal(plan.stays.length, 1, "invented ref dropped");
   assert.equal(plan.stays[0].totalEur, 600, "priced from the ledger at the SSP");
@@ -246,8 +248,20 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
   assert.ok(!events.some((e) => e.type === "error"), "no error event");
 
   // What was stored
-  assert.equal(saved.length, 6, "guest, assistant, results, assistant, results+plan, assistant");
+  assert.equal(saved.length, 5, "guest, assistant, results, assistant, results+plan");
   assert.equal(saved[0].isGuestTurn, true);
   assert.ok(saved[4].plan, "plan stored with the submit_plan result");
   assert.ok(errors.mock.callCount() >= 1, "the failed partner-stay search is logged");
+  // One usage line per turn: 2 rounds × (100 in, 50 out) at $2 / $10 per MTok.
+  assert.equal(infos.mock.callCount(), 1);
+  assert.equal(infos.mock.calls[0]!.arguments[0], "[planner] turn usage: 2 rounds, in 200 (cache read 0, write 0), out 100, ≈ $0.001");
+});
+
+test("usageLine prices a turn at Sonnet 5.5 rates", async () => {
+  const { usageLine } = await import("./run.ts");
+  // 3k in at $2, 2k out at $10, 20k cache reads at $0.10, 10k writes at $2.50
+  assert.equal(
+    usageLine({ rounds: 2, input: 3000, output: 2000, cacheRead: 20000, cacheWrite: 10000 }),
+    "[planner] turn usage: 2 rounds, in 3.0k (cache read 20.0k, write 10.0k), out 2.0k, ≈ $0.053",
+  );
 });

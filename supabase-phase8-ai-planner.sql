@@ -62,7 +62,7 @@ INSERT INTO public.destinations (slug, name, lat, lng, radius_m) VALUES
   ('sousse',              'Sousse',                      35.83,  10.63,   20000),
   ('mahdia',              'Mahdia',                      35.504, 11.062,  15000),
   ('tozeur',              'Tozeur',                      33.92,   8.13,   60000),
-  ('sahara',              'Sahara (Douz & Ksar Ghilane)', 33.6,    8.6,   150000)
+  ('sahara',              'Sahara (Douz & Ksar Ghilane)', 33.22,   9.33,  60000)
 ON CONFLICT (slug) DO NOTHING;
 
 

@@ -30,7 +30,7 @@ export default function PlannerPanel({
 }) {
   const titleId = useId();
   const inputId = useId();
-  const { messages, sessionId, busy, send, stop, reset, latestPlan } = usePlannerChat();
+  const { messages, sessionId, busy, send, retry, stop, reset, latestPlan } = usePlannerChat();
   const [draft, setDraft] = useState("");
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -198,7 +198,14 @@ export default function PlannerPanel({
                   <ConciergeMessage
                     key={m.id}
                     message={m}
-                    onRetry={lastGuestText && !busy ? () => void submit(lastGuestText) : undefined}
+                    onRetry={
+                      lastGuestText && !busy && m.id === messages[messages.length - 1]?.id
+                        ? () => {
+                            stickToBottom.current = true;
+                            void retry(lastGuestText);
+                          }
+                        : undefined
+                    }
                     requestSlot={
                       m.plan && m.id === latestPlanId ? (
                         enquiryOpen && sessionId ? (

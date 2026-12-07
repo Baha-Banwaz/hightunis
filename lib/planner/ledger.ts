@@ -28,7 +28,6 @@ export type HotelItem = {
   kind: "hotel";
   ref: string;
   hotelId: string;
-  offerId: string;
   name: string;
   destination: string;
   stars: number | null;

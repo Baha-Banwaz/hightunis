@@ -11,7 +11,7 @@ export const DESTINATION_SEED: Destination[] = [
   { slug: "sousse", name: "Sousse", lat: 35.83, lng: 10.63, radius_m: 20000, viator_destination_id: null },
   { slug: "mahdia", name: "Mahdia", lat: 35.504, lng: 11.062, radius_m: 15000, viator_destination_id: null },
   { slug: "tozeur", name: "Tozeur", lat: 33.92, lng: 8.13, radius_m: 60000, viator_destination_id: null },
-  { slug: "sahara", name: "Sahara (Douz & Ksar Ghilane)", lat: 33.6, lng: 8.6, radius_m: 150000, viator_destination_id: null },
+  { slug: "sahara", name: "Sahara (Douz & Ksar Ghilane)", lat: 33.22, lng: 9.33, radius_m: 60000, viator_destination_id: null },
 ];
 
 const normalise = (s: string) =>

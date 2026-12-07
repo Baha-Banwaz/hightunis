@@ -12,6 +12,10 @@ import { roundEur } from "./geo.ts";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD");
 const line = (max: number) => z.string().trim().min(1).max(max);
+// No length limit: a ref that is not in the ledger (too long, mistyped,
+// invented) is dropped by repricePlan rather than failing the whole plan,
+// which would cost the guest another model round.
+const ref = z.string().trim().min(1);
 
 export const planDraftSchema = z.object({
   intro: line(1500),
@@ -30,9 +34,9 @@ export const planDraftSchema = z.object({
     )
     .min(1)
     .max(30),
-  stays: z.array(z.object({ ref: line(200) })).max(10).default([]),
-  experiences: z.array(z.object({ ref: line(200), date: isoDate.nullish() })).max(15).default([]),
-  transfers: z.array(z.object({ ref: line(200), date: isoDate.nullish() })).max(10).default([]),
+  stays: z.array(z.object({ ref })).max(10).default([]),
+  experiences: z.array(z.object({ ref, date: isoDate.nullish() })).max(15).default([]),
+  transfers: z.array(z.object({ ref, date: isoDate.nullish() })).max(10).default([]),
   notes: z.array(line(300)).max(8).default([]),
 });
 
@@ -111,7 +115,7 @@ export function repricePlan(
     if (seen.has(ref)) return undefined;
     seen.add(ref);
     const item = ledger.get(ref);
-    if (!item) dropped.push(ref);
+    if (!item) dropped.push(ref.length > 40 ? `${ref.slice(0, 40)}…` : ref);
     return item;
   };
 

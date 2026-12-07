@@ -141,6 +141,24 @@ export function usePlannerChat() {
     [updateLast],
   );
 
+  /**
+   * "Try again": takes the failed exchange off the screen and sends the same
+   * words again, so the guest does not see their message twice. The server
+   * keeps the failed turn, so whatever it had already found can be reused.
+   */
+  const retry = useCallback(
+    (text: string) => {
+      if (busyRef.current) return Promise.resolve(false);
+      setMessages((prev) => {
+        const last = prev[prev.length - 1];
+        const guest = prev[prev.length - 2];
+        return last?.role === "concierge" && last.error && guest?.role === "guest" ? prev.slice(0, -2) : prev;
+      });
+      return send(text);
+    },
+    [send],
+  );
+
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
   const reset = useCallback(() => {
@@ -152,5 +170,5 @@ export function usePlannerChat() {
 
   const latestPlan = [...messages].reverse().find((m): m is Extract<ChatMessage, { role: "concierge" }> => m.role === "concierge" && !!m.plan)?.plan ?? null;
 
-  return { messages, sessionId, busy, send, stop, reset, latestPlan };
+  return { messages, sessionId, busy, send, retry, stop, reset, latestPlan };
 }

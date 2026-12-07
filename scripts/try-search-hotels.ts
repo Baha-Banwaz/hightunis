@@ -1,5 +1,5 @@
 // Calls the planner's search_hotels code against the real LiteAPI, for
-// Djerba and Mahdia, 60 days from today, 3 nights, 2 adults.
+// Djerba, Mahdia and the Sahara, 60 days from today, 3 nights, 2 adults.
 //
 //   node --env-file=.env.local scripts/try-search-hotels.ts
 //
@@ -29,7 +29,7 @@ const describeKeys = (label: string, value: unknown) => {
   if (value && typeof value === "object") console.log(`  ${label}:`, Object.keys(value as object).join(", "));
 };
 
-for (const slug of ["djerba", "mahdia"]) {
+for (const slug of ["djerba", "mahdia", "sahara"]) {
   const destination = findDestination(DESTINATION_SEED, slug);
   if (!destination) throw new Error(`No seed destination ${slug}`);
 

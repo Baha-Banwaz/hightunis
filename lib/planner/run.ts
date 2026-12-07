@@ -40,7 +40,36 @@ export type RunTurnInput = {
   };
 };
 
+/** Sonnet 5.5 list prices, USD per million tokens, for the usage log only. */
+const PRICE_PER_MTOK = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 } as const;
+
+export type TurnUsage = { rounds: number; input: number; output: number; cacheRead: number; cacheWrite: number };
+
+export function usageLine(u: TurnUsage): string {
+  const cost =
+    (u.input * PRICE_PER_MTOK.input +
+      u.output * PRICE_PER_MTOK.output +
+      u.cacheRead * PRICE_PER_MTOK.cacheRead +
+      u.cacheWrite * PRICE_PER_MTOK.cacheWrite) /
+    1_000_000;
+  const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  return (
+    `[planner] turn usage: ${u.rounds} round${u.rounds === 1 ? "" : "s"}, in ${k(u.input)} ` +
+    `(cache read ${k(u.cacheRead)}, write ${k(u.cacheWrite)}), out ${k(u.output)}, ≈ $${cost.toFixed(3)}`
+  );
+}
+
 export async function runPlannerTurn(input: RunTurnInput): Promise<void> {
+  const usage: TurnUsage = { rounds: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  try {
+    await runTurn(input, usage);
+  } finally {
+    // One line per guest turn in the server logs, to keep an eye on cost.
+    if (usage.rounds > 0) console.info(usageLine(usage));
+  }
+}
+
+async function runTurn(input: RunTurnInput, usage: TurnUsage): Promise<void> {
   const { sessionId, send, env } = input;
   const append = input.append ?? appendMessage;
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
@@ -76,7 +105,15 @@ export async function runPlannerTurn(input: RunTurnInput): Promise<void> {
         system,
         tools: PLANNER_TOOLS,
         messages,
-        output_config: { effort: "medium" },
+        // Low effort: the model still thinks when it needs to, but keeps it
+        // short. Planning from search results needs little, and thinking is
+        // billed as output.
+        output_config: { effort: "low" },
+        // Automatic caching of the conversation so far, on top of the
+        // breakpoints on the tools and the system prompt: each later round,
+        // and a refinement within five minutes, reads earlier messages from
+        // the cache instead of paying full price for them again.
+        cache_control: { type: "ephemeral" },
         // On a refusal, the API re-runs the request on a fallback model it
         // picks, so a guest is not left with nothing.
         betas: ["server-side-fallback-2026-07-01"],
@@ -102,6 +139,12 @@ export async function runPlannerTurn(input: RunTurnInput): Promise<void> {
       }
       throw err;
     }
+
+    usage.rounds++;
+    usage.input += message.usage.input_tokens;
+    usage.output += message.usage.output_tokens;
+    usage.cacheRead += message.usage.cache_read_input_tokens ?? 0;
+    usage.cacheWrite += message.usage.cache_creation_input_tokens ?? 0;
 
     messages.push({ role: "assistant", content: message.content });
     const toolUses = message.content.filter((b): b is BetaToolUseBlock => b.type === "tool_use");
@@ -152,7 +195,12 @@ export async function runPlannerTurn(input: RunTurnInput): Promise<void> {
 
     messages.push({ role: "user", content: results });
     await append(sessionId, { role: "user", content: results, plan });
-    if (plan) send({ type: "plan", plan });
+    if (plan) {
+      send({ type: "plan", plan });
+      // The plan is the answer, and its intro carries the model's note to
+      // the guest: no further round just to write a sentence or two.
+      return;
+    }
 
     if (signal.aborted) {
       send({ type: "error", message: "This is taking longer than it should. Please try again.", retryable: true });

@@ -9,6 +9,7 @@
 // response to hand. scripts/try-search-hotels.ts prints the raw keys of a
 // real response so the mapping can be confirmed.
 
+import { createHash } from "node:crypto";
 import type { Destination } from "./types.ts";
 import type { HotelItem } from "./ledger.ts";
 import { haversineMeters, nightsBetween, roundEur } from "./geo.ts";
@@ -147,6 +148,18 @@ type Candidate = HotelItem & { luxury: boolean };
  *   - refundable (RFN) rates rank first, then rating >= 8.5 or 5 stars,
  *     then rating.
  */
+/**
+ * A short, stable ref for an offer. LiteAPI offerIds are opaque strings of
+ * 1,000+ characters; sending them to the model cost thousands of tokens per
+ * search and the model then had to copy them back out exactly. Ten hex
+ * characters of a hash are unique enough within one conversation, and nothing
+ * else needs the offerId: booking goes through the white-label link, which is
+ * built from the hotel id.
+ */
+export function hotelRef(offerId: string): string {
+  return `hotel:${createHash("sha256").update(offerId).digest("hex").slice(0, 10)}`;
+}
+
 export function parseRatesResponse(json: unknown, p: HotelSearchParams, bookingUrlTemplate?: string): HotelItem[] {
   const root = obj(json) ?? {};
   const hotelData = new Map<string, Json>();
@@ -210,16 +223,17 @@ export function parseRatesResponse(json: unknown, p: HotelSearchParams, bookingU
       rates.length > 0 &&
       rates.every((r) => str(obj(r.cancellationPolicies)?.refundableTag, r.refundableTag) === "RFN");
 
-    const stars = num(hotel.stars, hotel.starRating, hotel.hotelStars, hotel.star_rating);
-    const rating = num(hotel.rating, hotel.reviewScore, hotel.guestRating);
+    // LiteAPI sends 0 for "no stars" and "no rating yet".
+    const positive = (n: number | null) => (n !== null && n > 0 ? n : null);
+    const stars = positive(num(hotel.stars, hotel.starRating, hotel.hotelStars, hotel.star_rating));
+    const rating = positive(num(hotel.rating, hotel.reviewScore, hotel.guestRating));
     const reviews = num(hotel.reviewCount, hotel.review_count, hotel.reviewsCount, hotel.numberOfReviews);
     const photo = str(hotel.main_photo, hotel.mainPhoto, hotel.thumbnail, obj(arr(hotel.hotelImages)[0])?.url);
 
     candidates.push({
       kind: "hotel",
-      ref: `hotel:${offerId}`,
+      ref: hotelRef(offerId),
       hotelId,
-      offerId,
       name,
       destination: p.destination.slug,
       stars,

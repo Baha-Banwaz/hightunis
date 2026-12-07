@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkStayDates, haversineMeters, nightsBetween } from "./geo.ts";
 import { TtlCache, stableKey } from "./ttl-cache.ts";
-import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, parseRatesResponse, type HotelSearchParams } from "./liteapi.ts";
+import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, hotelRef, parseRatesResponse, type HotelSearchParams } from "./liteapi.ts";
 import { DESTINATION_SEED, findDestination } from "./destinations-seed.ts";
 import { ledgerFromMessages, type HotelItem, type Ledger, type LedgerItem } from "./ledger.ts";
 import { partnerStayItems, quoteTransfer } from "./pricing.ts";
@@ -125,7 +125,8 @@ test("parseRatesResponse filters, floors at the SSP and ranks", () => {
   assert.equal(lux.refundable, true);
   assert.equal(lux.reviews, 812);
   assert.equal(lux.nights, 3);
-  assert.equal(lux.ref, "hotel:offer-lux-rfn");
+  assert.equal(lux.ref, hotelRef("offer-lux-rfn"));
+  assert.match(lux.ref, /^hotel:[0-9a-f]{10}$/);
   assert.equal(lux.bookingUrl, "https://book.example.com/hotels/lux-rfn?checkin=2027-03-01&checkout=2027-03-04&adults=2");
   assert.equal(hotels[2]!.refundable, false);
 });
@@ -188,7 +189,7 @@ test("quoteTransfer picks the cheapest way to move everyone", () => {
 // --- ledger and plan ---------------------------------------------------------------
 
 const hotelItem: HotelItem = {
-  kind: "hotel", ref: "hotel:o1", hotelId: "h1", offerId: "o1", name: "Hotel One", destination: "djerba",
+  kind: "hotel", ref: "hotel:o1", hotelId: "h1", name: "Hotel One", destination: "djerba",
   stars: 5, rating: 9, reviews: 100, board: "BB", refundable: true, checkin: "2027-03-01", checkout: "2027-03-04",
   nights: 3, totalEur: 900, payLocallyEur: 15, photo: null, distanceKm: 3, bookingUrl: null,
 };
@@ -257,4 +258,46 @@ test("parseViatorProducts maps products and floats interest matches", () => {
   assert.equal(items[1]!.duration, "3 h");
   assert.equal(items[1]!.photo, "https://media.tacdn.com/a.jpg");
   assert.equal(items[0]!.duration, "1 h 30 min – 2 h 30 min");
+});
+
+// --- regressions from the first live run ----------------------------------------------
+
+test("hotel refs are short even though LiteAPI offerIds are 1,000+ characters", () => {
+  const offerId = "GE5ESNBSIZKVUQ2PJJ".repeat(70);
+  const json = {
+    data: [{ hotelId: "lp1", roomTypes: [{ offerId, rates: [rate(200, { tag: "RFN" })] }] }],
+    hotels: [hotelData("lp1", { rating: 0, stars: 0 })],
+  };
+  const [hotel] = parseRatesResponse(json, params);
+  assert.ok(hotel);
+  assert.equal(hotel.ref, hotelRef(offerId));
+  assert.match(hotel.ref, /^hotel:[0-9a-f]{10}$/);
+  assert.notEqual(hotelRef(offerId), hotelRef(offerId + "x"), "different offers, different refs");
+  assert.ok(!JSON.stringify(hotel).includes(offerId), "the offerId itself never reaches the model");
+  assert.equal(hotel.rating, null, "LiteAPI's 0 means no rating yet");
+  assert.equal(hotel.stars, null);
+});
+
+test("a long or unknown ref is dropped, not a reason to reject the plan", () => {
+  const longRef = `hotel:${"x".repeat(1300)}`;
+  const draft = planDraftSchema.parse({
+    intro: "Three days by the sea.",
+    checkin: "2027-03-01",
+    checkout: "2027-03-04",
+    adults: 1,
+    days: [{ date: "2027-03-01", title: "Arrival", location: "Djerba" }],
+    stays: [{ ref: longRef }, { ref: hotelItem.ref }],
+  });
+  const { plan, dropped } = repricePlan(draft, new Map([[hotelItem.ref, hotelItem]]), (s) => s);
+  assert.deepEqual(plan.stays.map((s) => s.ref), [hotelItem.ref]);
+  assert.equal(dropped.length, 1);
+  assert.ok(dropped[0]!.length < 50, "logged refs are shortened");
+});
+
+test("the Sahara area covers Douz and Ksar Ghilane but not Tozeur", () => {
+  const sahara = DESTINATION_SEED.find((d) => d.slug === "sahara")!;
+  const within = (lat: number, lng: number) => haversineMeters(sahara.lat, sahara.lng, lat, lng) <= sahara.radius_m;
+  assert.ok(within(33.457, 9.02), "Douz");
+  assert.ok(within(32.99, 9.64), "Ksar Ghilane");
+  assert.ok(!within(33.92, 8.13), "Tozeur has its own destination");
 });
