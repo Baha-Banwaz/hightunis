@@ -1,0 +1,319 @@
+// The planner's tools: four searches and submit_plan.
+//
+// Kept few and narrow on purpose. The model never sees a supplier API, a key
+// or a URL template: each tool takes a destination slug and dates, and
+// returns compact items with a ref.
+
+import { z } from "zod";
+import type Anthropic from "@anthropic-ai/sdk";
+import type { Destination, Plan } from "./types.ts";
+import type { Ledger, LedgerItem, ToolPayload } from "./ledger.ts";
+import { findDestination } from "./destinations-seed.ts";
+import { checkStayDates } from "./geo.ts";
+import { searchHotels, SupplierError } from "./liteapi.ts";
+import { experienceProviderFromEnv } from "./experiences.ts";
+import { loadDestinations, quoteTransferBetween, searchPartnerStays } from "./data.ts";
+import { planDraftSchema, repricePlan, SUBMIT_PLAN_INPUT_SCHEMA } from "./plan.ts";
+
+type Tool = Anthropic.Beta.BetaTool;
+
+const dateProp = { type: "string", description: "YYYY-MM-DD" } as const;
+const destinationProp = { type: "string", description: "Destination slug from the list in the system prompt" } as const;
+
+const BASE_TOOLS: Tool[] = [
+  {
+    name: "search_partner_stays",
+    description:
+      "Search HighTunis's own partner stays (villas, dars, desert camps) in one destination for the given dates and party size. Returns stays with a ref, nightly price and total. Show these first when they fit.",
+    input_schema: {
+      type: "object",
+      properties: {
+        destination: destinationProp,
+        checkin: dateProp,
+        checkout: dateProp,
+        guests: { type: "integer", minimum: 1, description: "Adults plus children" },
+      },
+      required: ["destination", "checkin", "checkout", "guests"],
+    },
+  },
+  {
+    name: "search_hotels",
+    description:
+      "Search live hotel rates in one destination for the given dates. Returns up to five hotels, best first, with a ref, rating, board, refundable flag, total price in EUR and any taxes paid locally.",
+    input_schema: {
+      type: "object",
+      properties: {
+        destination: destinationProp,
+        checkin: dateProp,
+        checkout: dateProp,
+        adults: { type: "integer", minimum: 1 },
+        children_ages: { type: "array", items: { type: "integer", minimum: 0, maximum: 17 } },
+        style: {
+          type: "string",
+          enum: ["any", "boutique", "resort", "guesthouse_dar_villa"],
+          description: "guesthouse_dar_villa limits results to guest houses, dars and villas",
+        },
+        wishes: {
+          type: "string",
+          description: "Optional short free-text wishes, e.g. 'beachfront with a spa'",
+        },
+      },
+      required: ["destination", "checkin", "checkout", "adults"],
+    },
+  },
+  {
+    name: "search_experiences",
+    description:
+      "Search bookable experiences (tours, excursions, activities) in one destination, best rated first. May return nothing while experiences are not set up; then plan activities without prices.",
+    input_schema: {
+      type: "object",
+      properties: {
+        destination: destinationProp,
+        interests: { type: "array", items: { type: "string" }, description: "e.g. ['desert', 'food', 'history']" },
+      },
+      required: ["destination", "interests"],
+    },
+  },
+  {
+    name: "quote_transfer",
+    description: "Price a private transfer between two destinations for the whole party.",
+    input_schema: {
+      type: "object",
+      properties: {
+        from: destinationProp,
+        to: destinationProp,
+        guests: { type: "integer", minimum: 1 },
+      },
+      required: ["from", "to", "guests"],
+    },
+  },
+  {
+    name: "submit_plan",
+    description:
+      "Submit the finished plan. Call once per plan, after the searches. Cite only refs returned by the search tools in this conversation; the guest sees cards built from those refs.",
+    input_schema: SUBMIT_PLAN_INPUT_SCHEMA as unknown as Tool["input_schema"],
+  },
+];
+
+export const PLANNER_TOOLS: Tool[] = BASE_TOOLS.map((tool) => ({
+  ...tool,
+  // Streams tool inputs as they are written; the server then does not
+  // validate them, so every input is checked with zod below.
+  eager_input_streaming: true,
+}));
+
+// Cache breakpoint on the last tool: the tools and the system prompt are
+// identical across requests.
+PLANNER_TOOLS[PLANNER_TOOLS.length - 1] = {
+  ...PLANNER_TOOLS[PLANNER_TOOLS.length - 1]!,
+  cache_control: { type: "ephemeral" },
+};
+
+// --- input validation ----------------------------------------------------------
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const slug = z.string().trim().min(1).max(80);
+
+const inputs = {
+  search_partner_stays: z.object({ destination: slug, checkin: isoDate, checkout: isoDate, guests: z.number().int().min(1).max(30) }),
+  search_hotels: z.object({
+    destination: slug,
+    checkin: isoDate,
+    checkout: isoDate,
+    adults: z.number().int().min(1).max(20),
+    children_ages: z.array(z.number().int().min(0).max(17)).max(10).default([]),
+    style: z.enum(["any", "boutique", "resort", "guesthouse_dar_villa"]).default("any"),
+    wishes: z.string().max(200).optional(),
+  }),
+  search_experiences: z.object({ destination: slug, interests: z.array(z.string().max(60)).max(10).default([]) }),
+  quote_transfer: z.object({ from: slug, to: slug, guests: z.number().int().min(1).max(30) }),
+};
+
+// --- execution -------------------------------------------------------------------
+
+export type ToolContext = {
+  ledger: Ledger;
+  today: string;
+  env: {
+    LITEAPI_KEY?: string;
+    LITEAPI_WHITELABEL_URL?: string;
+    VIATOR_API_KEY?: string;
+  };
+};
+
+export type ToolOutcome = {
+  /** JSON sent back to the model as the tool_result. */
+  content: string;
+  isError: boolean;
+  /** Short status line for the panel, e.g. "Searching hotels in Djerba". */
+  label: string;
+  plan?: Plan;
+};
+
+const payload = (p: ToolPayload) => JSON.stringify(p);
+const failure = (label: string, message: string): ToolOutcome => ({
+  content: JSON.stringify({ error: message }),
+  isError: true,
+  label,
+});
+
+export function toolLabel(name: string, input: unknown, destinations: Destination[]): string {
+  const i = (input ?? {}) as Record<string, unknown>;
+  const place = (v: unknown) => (typeof v === "string" ? findDestination(destinations, v)?.name ?? v : "");
+  switch (name) {
+    case "search_partner_stays":
+      return `Looking at our own stays in ${place(i.destination)}`;
+    case "search_hotels":
+      return `Searching hotels in ${place(i.destination)}`;
+    case "search_experiences":
+      return `Finding experiences in ${place(i.destination)}`;
+    case "quote_transfer":
+      return `Pricing the drive from ${place(i.from)} to ${place(i.to)}`;
+    case "submit_plan":
+      return "Putting your plan together";
+    default:
+      return "Working";
+  }
+}
+
+function remember(ledger: Ledger, items: LedgerItem[]) {
+  for (const item of items) ledger.set(item.ref, item);
+}
+
+export async function executeTool(name: string, rawInput: unknown, ctx: ToolContext): Promise<ToolOutcome> {
+  const destinations = await loadDestinations();
+  const label = toolLabel(name, rawInput, destinations);
+  const unknownDestination = (q: string) =>
+    failure(label, `Unknown destination "${q}". Use one of: ${destinations.map((d) => d.slug).join(", ")}.`);
+
+  try {
+    switch (name) {
+      case "search_partner_stays": {
+        const parsed = inputs.search_partner_stays.safeParse(rawInput);
+        if (!parsed.success) return failure(label, `Invalid input: ${parsed.error.issues[0]?.message ?? "check the fields"}`);
+        const { destination, checkin, checkout, guests } = parsed.data;
+        const dest = findDestination(destinations, destination);
+        if (!dest) return unknownDestination(destination);
+        const dateError = checkStayDates(checkin, checkout, ctx.today);
+        if (dateError) return failure(label, dateError);
+        const results = await searchPartnerStays(dest, checkin, checkout, guests);
+        remember(ctx.ledger, results);
+        return {
+          content: payload({
+            source: "hightunis_partner_stays",
+            results,
+            note: results.length ? undefined : "No partner stay fits these dates and this party; use hotels.",
+          }),
+          isError: false,
+          label,
+        };
+      }
+
+      case "search_hotels": {
+        const parsed = inputs.search_hotels.safeParse(rawInput);
+        if (!parsed.success) return failure(label, `Invalid input: ${parsed.error.issues[0]?.message ?? "check the fields"}`);
+        const p = parsed.data;
+        const dest = findDestination(destinations, p.destination);
+        if (!dest) return unknownDestination(p.destination);
+        const dateError = checkStayDates(p.checkin, p.checkout, ctx.today);
+        if (dateError) return failure(label, dateError);
+        if (!ctx.env.LITEAPI_KEY) return failure(label, "Hotel search is not available right now. Plan with partner stays, or say hotels will be proposed by HighTunis.");
+        const results = await searchHotels(
+          {
+            destination: dest,
+            checkin: p.checkin,
+            checkout: p.checkout,
+            adults: p.adults,
+            childrenAges: p.children_ages,
+            style: p.style,
+            wishes: p.wishes,
+          },
+          { apiKey: ctx.env.LITEAPI_KEY, bookingUrlTemplate: ctx.env.LITEAPI_WHITELABEL_URL, timeoutMs: 8000 },
+        );
+        remember(ctx.ledger, results);
+        return {
+          content: payload({
+            source: "liteapi_hotels",
+            results,
+            note: results.length ? "Prices are totals for the whole stay in EUR. payLocallyEur is paid at the hotel." : "No hotel with availability matched in this area.",
+          }),
+          isError: false,
+          label,
+        };
+      }
+
+      case "search_experiences": {
+        const parsed = inputs.search_experiences.safeParse(rawInput);
+        if (!parsed.success) return failure(label, `Invalid input: ${parsed.error.issues[0]?.message ?? "check the fields"}`);
+        const dest = findDestination(destinations, parsed.data.destination);
+        if (!dest) return unknownDestination(parsed.data.destination);
+        const { items, note } = await experienceProviderFromEnv(ctx.env).search(dest, parsed.data.interests);
+        remember(ctx.ledger, items);
+        return {
+          content: payload({ source: "experiences", results: items, note: note ?? (items.length ? "fromPriceEur is per person." : undefined) }),
+          isError: false,
+          label,
+        };
+      }
+
+      case "quote_transfer": {
+        const parsed = inputs.quote_transfer.safeParse(rawInput);
+        if (!parsed.success) return failure(label, `Invalid input: ${parsed.error.issues[0]?.message ?? "check the fields"}`);
+        const from = findDestination(destinations, parsed.data.from);
+        const to = findDestination(destinations, parsed.data.to);
+        if (!from) return unknownDestination(parsed.data.from);
+        if (!to) return unknownDestination(parsed.data.to);
+        if (from.slug === to.slug) return failure(label, "From and to are the same destination; no transfer needed.");
+        const quote = await quoteTransferBetween(from, to, parsed.data.guests);
+        const results = quote ? [quote] : [];
+        remember(ctx.ledger, results);
+        return {
+          content: payload({
+            source: "hightunis_transfers",
+            results,
+            note: quote ? undefined : "No set price for this route; HighTunis will quote it. Mention it in the notes.",
+          }),
+          isError: false,
+          label,
+        };
+      }
+
+      case "submit_plan": {
+        const parsed = planDraftSchema.safeParse(rawInput);
+        if (!parsed.success) {
+          const issue = parsed.error.issues[0];
+          return failure(label, `The plan is not valid: ${issue ? `${issue.path.join(".")}: ${issue.message}` : "check the fields"}. Fix it and call submit_plan again.`);
+        }
+        if (parsed.data.checkout <= parsed.data.checkin) return failure(label, "checkout must be after checkin.");
+        const nameOf = (s: string) => destinations.find((d) => d.slug === s)?.name ?? s;
+        const { plan, dropped } = repricePlan(parsed.data, ctx.ledger, nameOf);
+        return {
+          content: JSON.stringify({
+            status: "shown_to_guest",
+            totalEur: plan.totals.totalEur,
+            ...(dropped.length
+              ? { removed_refs: dropped, warning: "These refs were not returned by any search in this conversation and were removed from the plan." }
+              : {}),
+          }),
+          isError: false,
+          label,
+          plan,
+        };
+      }
+
+      default:
+        return failure(label, `Unknown tool ${name}.`);
+    }
+  } catch (err) {
+    // One source failing must not sink the plan: the model gets a short,
+    // generic error and carries on with the others. Details stay in the log.
+    const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    console.error(`[planner] ${name} failed:`, err instanceof Error ? err.message : err);
+    const message = timedOut
+      ? "This source did not answer in time. Continue without it and mention that HighTunis will complete this part."
+      : err instanceof SupplierError
+        ? "This source is unavailable right now. Continue without it and mention that HighTunis will complete this part."
+        : "This search failed. Continue without it and mention that HighTunis will complete this part.";
+    return failure(label, message);
+  }
+}
