@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ArrowUp, Square, X } from "lucide-react";
+import { ArrowUp, Check, Square, X } from "lucide-react";
 import { usePlannerChat, type ChatMessage } from "./usePlannerChat";
 import PlanView from "./PlanView";
 import EnquiryForm from "./EnquiryForm";
 import AiOrb from "./AiOrb";
 import type { PlannerOrigin } from "./PlannerProvider";
-import { PLANNER_EXAMPLES, PLANNER_REFINEMENTS } from "./examples";
+import { PLANNER_EXAMPLES, PLANNER_PROMPTS, PLANNER_REFINEMENTS } from "./examples";
+import { useTypewriter } from "./useTypewriter";
+import type { TransportAddOn } from "@/lib/planner/types";
 
 const label = "text-[10px] font-bold uppercase tracking-[2px]";
 const chip =
@@ -19,6 +21,9 @@ const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#
 /** The minimised orb's box: 64px, 24px in from the bottom-right corner. */
 const ORB_CLIP = "inset(calc(100% - 88px) 24px 24px calc(100% - 88px) round 32px)";
 const OPEN_CLIP = "inset(0px 0px 0px 0px round 0px)";
+
+/** Messages and the composer: a comfortable reading width. Plans get the full 1120px. */
+const NARROW = "mx-auto w-full max-w-[760px]";
 
 /**
  * The trip planner: a full-screen chat. It grows out of whatever opened it
@@ -176,6 +181,26 @@ export default function PlannerPanel({
 
   const lastGuestText = [...messages].reverse().find((m) => m.role === "guest")?.text;
   const latestPlanId = [...messages].reverse().find((m) => m.role === "concierge" && m.plan)?.id;
+
+  // Transport add-ons chosen on the latest plan's day cards. Kept with the
+  // plan they were chosen on, so a new plan starts with none.
+  const [chosen, setChosen] = useState<{ planId: number | undefined; list: TransportAddOn[] }>({ planId: undefined, list: [] });
+  const addOns = chosen.planId === latestPlanId ? chosen.list : [];
+  const toggleAddOn = useCallback(
+    (addOn: TransportAddOn) =>
+      setChosen((prev) => {
+        const list = prev.planId === latestPlanId ? prev.list : [];
+        const has = list.some((a) => a.kind === addOn.kind && a.date === addOn.date);
+        return {
+          planId: latestPlanId,
+          list: has ? list.filter((a) => !(a.kind === addOn.kind && a.date === addOn.date)) : [...list, addOn],
+        };
+      }),
+    [latestPlanId],
+  );
+
+  // Example trips type themselves into the empty box until there is a plan.
+  const prompt = useTypewriter(PLANNER_PROMPTS, full && !draft && !latestPlan);
   const orbNote = busy ? "Planning your trip…" : unseen ? "Your reply is ready" : null;
 
   return (
@@ -252,18 +277,17 @@ export default function PlannerPanel({
           aria-label="Conversation with the HighTunis concierge"
           className="flex-1 overflow-y-auto overscroll-contain"
         >
-          <div className="mx-auto w-full max-w-[760px] min-h-full px-5 md:px-8 py-6 flex flex-col">
+          <div className="mx-auto w-full max-w-[1120px] min-h-full px-5 md:px-8 py-6 flex flex-col">
             {messages.length === 0 ? (
               <EmptyState onPick={(t) => void submit(t)} />
             ) : (
               <div className="flex flex-col gap-7">
                 {messages.map((m) =>
                   m.role === "guest" ? (
-                    <div
-                      key={m.id}
-                      className="self-end max-w-[85%] rounded-[22px] rounded-br-md bg-black text-white px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap"
-                    >
-                      {m.text}
+                    <div key={m.id} className={`${NARROW} flex justify-end`}>
+                      <div className="max-w-[85%] rounded-[22px] rounded-br-md bg-black text-white px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap">
+                        {m.text}
+                      </div>
                     </div>
                   ) : (
                     <ConciergeMessage
@@ -283,12 +307,15 @@ export default function PlannerPanel({
                             <EnquiryForm
                               sessionId={sessionId}
                               hasPartnerLinks={m.plan.totals.partnerLinksEur > 0}
+                              addOns={addOns}
                               onCancel={() => setEnquiryOpen(false)}
                             />
                           ) : null
                         ) : null
                       }
                       onRequest={m.plan && m.id === latestPlanId ? () => setEnquiryOpen(true) : undefined}
+                      addOns={addOns}
+                      onToggleAddOn={toggleAddOn}
                     />
                   ),
                 )}
@@ -298,7 +325,7 @@ export default function PlannerPanel({
         </div>
 
         <div className="shrink-0 px-4 md:px-8 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="mx-auto w-full max-w-[760px]">
+          <div className={NARROW}>
             {latestPlan && !busy && (
               <div className="flex gap-2 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Refine the plan">
                 {PLANNER_REFINEMENTS.map((r) => (
@@ -332,7 +359,7 @@ export default function PlannerPanel({
                     void submit(draft);
                   }
                 }}
-                placeholder={latestPlan ? "Refine: “cheaper”, “one more night in Tozeur”…" : "Ask anything…"}
+                placeholder={latestPlan ? "Refine: “cheaper”, “one more night in Tozeur”…" : prompt}
                 className="flex-1 min-w-0 self-center resize-none bg-transparent px-1 py-2 text-[16px] leading-snug max-h-40 [field-sizing:content] placeholder:text-black/40 focus-visible:!outline-none focus-visible:!shadow-none"
               />
               {busy ? (
@@ -415,73 +442,120 @@ function EmptyState({ onPick }: { onPick: (text: string) => void }) {
   );
 }
 
+/** While the concierge works: what it is doing right now, said with a shimmer. */
+const THINKING = ["Reading your wishes…", "Sketching your route…", "Checking stays and prices…"];
+
+function Thinking({ running, writing }: { running: string | undefined; writing: boolean }) {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (running || writing) return;
+    const id = setInterval(() => setTick((t) => t + 1), 2600);
+    return () => clearInterval(id);
+  }, [running, writing]);
+  const status = running ? `${running}…` : writing ? "Writing your plan…" : THINKING[tick % THINKING.length]!;
+  return (
+    <div className="flex items-center gap-3 mb-3">
+      <AiOrb size={36} busy />
+      {/* Announced once, plainly; the moving line is for the eyes. */}
+      <span className="sr-only">The concierge is working on your plan</span>
+      <span key={status} aria-hidden="true" className="ai-shimmer ai-step-in text-[15px] font-medium">
+        {status}
+      </span>
+    </div>
+  );
+}
+
+function Steps({ tools, done }: { tools: Extract<ChatMessage, { role: "concierge" }>["tools"]; done: boolean }) {
+  return (
+    <ul className={`mb-3 flex flex-col gap-1.5 ${done ? "" : "pl-[48px]"}`}>
+      {tools.map((t, i) => (
+        <li
+          key={`${t.label}-${i}`}
+          className={`ai-step-in flex items-center gap-2 text-[13px] ${t.status === "failed" ? "text-black/40" : "text-black/65"}`}
+        >
+          {t.status === "done" ? (
+            <Check size={14} strokeWidth={2.5} className="text-[#1f4fd1] shrink-0" aria-hidden="true" />
+          ) : t.status === "running" ? (
+            <span aria-hidden="true" className="w-3.5 flex justify-center shrink-0">
+              <span className="w-2 h-2 rounded-full bg-[#1f4fd1] animate-pulse" />
+            </span>
+          ) : (
+            <span aria-hidden="true" className="w-3.5 flex justify-center shrink-0">
+              <span className="w-2 h-2 rounded-full border border-black/40" />
+            </span>
+          )}
+          <span>
+            {t.label}
+            {t.status === "running" ? "…" : t.status === "failed" ? " (unavailable, carrying on without it)" : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ConciergeMessage({
   message,
   onRetry,
   onRequest,
   requestSlot,
+  addOns,
+  onToggleAddOn,
 }: {
   message: Extract<ChatMessage, { role: "concierge" }>;
   onRetry?: () => void;
   onRequest?: () => void;
   requestSlot: React.ReactNode;
+  addOns: TransportAddOn[];
+  onToggleAddOn: (addOn: TransportAddOn) => void;
 }) {
   const { text, tools, plan, error, done } = message;
-  const waiting = !done && !text && tools.length === 0;
+  const running = [...tools].reverse().find((t) => t.status === "running")?.label;
 
   return (
     <div className="flex flex-col">
-      <p className={`${label} text-black/45 mb-2 flex items-center gap-2`}>
-        <AiOrb size={16} busy={!done} />
-        Concierge
-      </p>
+      <div className={NARROW}>
+        {done ? (
+          <p className={`${label} text-black/45 mb-2 flex items-center gap-2`}>
+            <AiOrb size={16} />
+            Concierge
+          </p>
+        ) : (
+          <Thinking running={running} writing={!!text} />
+        )}
 
-      {waiting && (
-        <div className="flex flex-col gap-2" aria-label="The concierge is thinking">
-          <span className="sr-only">The concierge is thinking</span>
-          <div className="h-3 w-3/4 rounded-full bg-stone animate-pulse" />
-          <div className="h-3 w-1/2 rounded-full bg-stone animate-pulse" />
-        </div>
-      )}
+        {/* While working, the running step is the shimmer line; the list
+            keeps what is finished. */}
+        {(done ? tools : tools.filter((t) => t.status !== "running")).length > 0 && (
+          <Steps tools={done ? tools : tools.filter((t) => t.status !== "running")} done={done} />
+        )}
 
-      {tools.length > 0 && (
-        <ul className="mb-3 flex flex-col gap-1.5">
-          {tools.map((t, i) => (
-            <li key={`${t.label}-${i}`} className="flex items-center gap-2 text-xs text-black/65">
-              <span
-                aria-hidden="true"
-                className={`inline-block w-2 h-2 rounded-full ${t.status === "running" ? "bg-black animate-pulse" : t.status === "done" ? "bg-black" : "border border-black"}`}
-              />
-              <span>
-                {t.label}
-                {t.status === "running" ? "…" : t.status === "failed" ? " (unavailable, carrying on without it)" : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {text && <div className="text-[16px] leading-relaxed whitespace-pre-wrap">{plain(text)}</div>}
+        {text && <div className="text-[16px] leading-relaxed whitespace-pre-wrap">{plain(text)}</div>}
+      </div>
 
       {plan && onRequest && (
         <>
-          {/* The button gives way to the form once it is open. */}
-          <PlanView plan={plan} onRequest={requestSlot ? undefined : onRequest} />
-          {requestSlot}
+          {/* Wide: the days run side by side. The button gives way to the
+              form once it is open. */}
+          <PlanView plan={plan} onRequest={requestSlot ? undefined : onRequest} addOns={addOns} onToggleAddOn={onToggleAddOn} />
+          {requestSlot && <div className="w-full max-w-[760px]">{requestSlot}</div>}
         </>
       )}
-      {plan && !onRequest && <p className="mt-3 text-xs text-black/50">An earlier version of your plan. The latest is below.</p>}
 
-      {error && (
-        <div role="alert" className="mt-3 rounded-2xl border border-black/15 px-4 py-3">
-          <p className="text-sm">{error.message}</p>
-          {error.retryable && onRetry && (
-            <button type="button" onClick={onRetry} className={`${chip} mt-3`}>
-              Try again
-            </button>
-          )}
-        </div>
-      )}
+      <div className={NARROW}>
+        {plan && !onRequest && <p className="mt-3 text-xs text-black/50">An earlier version of your plan. The latest is below.</p>}
+
+        {error && (
+          <div role="alert" className="mt-3 rounded-2xl border border-black/15 px-4 py-3">
+            <p className="text-sm">{error.message}</p>
+            {error.retryable && onRetry && (
+              <button type="button" onClick={onRetry} className={`${chip} mt-3`}>
+                Try again
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

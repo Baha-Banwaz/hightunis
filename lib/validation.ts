@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { INQUIRY_STATUSES } from "./inquiry-status.ts";
+import { TRANSPORT_ADD_ON_KINDS } from "./planner/types.ts";
 
 // Every payload that reaches the database passes through one of these schemas.
 // z.object() strips unknown keys, so a client cannot write a column it was
@@ -124,6 +125,16 @@ export const planEnquirySchema = z.object({
   email,
   phone,
   notes: text(2000).optional(),
+  // Transport add-ons toggled on the plan's day cards. Known kinds only.
+  addOns: z
+    .array(
+      z.object({
+        kind: z.enum(TRANSPORT_ADD_ON_KINDS),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD"),
+      }),
+    )
+    .max(20)
+    .optional(),
   consent: z.literal(true, {
     error: "Please confirm you are happy for us to contact you about this enquiry",
   }),

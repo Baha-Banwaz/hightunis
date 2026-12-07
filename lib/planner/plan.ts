@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import type { Ledger } from "./ledger.ts";
-import type { ExperienceLine, Plan, StayLine, TransferLine } from "./types.ts";
+import { TRANSPORT_ADD_ONS, type ExperienceLine, type Plan, type StayLine, type TransferLine, type TransportAddOn } from "./types.ts";
 import { roundEur } from "./geo.ts";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD");
@@ -303,4 +303,16 @@ export function planSummaryText(plan: Plan): string {
   if (plan.totals.payLocallyEur) lines.push(`Paid locally at hotels: ${eur(plan.totals.payLocallyEur)}`);
   if (plan.notes.length) lines.push("", "NOTES", ...plan.notes.map((n) => `- ${n}`));
   return lines.join("\n");
+}
+
+/**
+ * The transport add-ons a guest chose, as a block for the inquiry text, in
+ * date order. Empty when there are none.
+ */
+export function addOnsText(addOns: TransportAddOn[] | undefined): string {
+  if (!addOns?.length) return "";
+  const lines = [...addOns]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind))
+    .map((a) => `- ${a.date}: ${TRANSPORT_ADD_ONS[a.kind]}`);
+  return ["TRANSPORT ADD-ONS (price on request)", ...lines].join("\n");
 }

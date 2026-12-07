@@ -105,3 +105,19 @@ export type PlannerEvent =
   | { type: "plan"; plan: Plan }
   | { type: "error"; message: string; retryable: boolean }
   | { type: "done" };
+
+/**
+ * Transport the guest can add to a plan from its day cards. Priced on request:
+ * they are not in the plan's totals, and reach HighTunis with "Request this
+ * plan" as a list in the inquiry.
+ */
+export const TRANSPORT_ADD_ONS = {
+  airport_pickup: "Airport pickup",
+  airport_dropoff: "Airport drop-off",
+  private_driver: "Private driver for the day",
+} as const;
+
+export type TransportAddOnKind = keyof typeof TRANSPORT_ADD_ONS;
+export const TRANSPORT_ADD_ON_KINDS = Object.keys(TRANSPORT_ADD_ONS) as [TransportAddOnKind, ...TransportAddOnKind[]];
+
+export type TransportAddOn = { kind: TransportAddOnKind; date: string };

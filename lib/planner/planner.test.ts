@@ -6,7 +6,8 @@ import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, hotelRef, p
 import { DESTINATION_SEED, findDestination } from "./destinations-seed.ts";
 import { ledgerFromMessages, type HotelItem, type Ledger, type LedgerItem } from "./ledger.ts";
 import { partnerStayItems, quoteTransfer } from "./pricing.ts";
-import { planDraftSchema, planSummaryText, repricePlan } from "./plan.ts";
+import { addOnsText, planDraftSchema, planSummaryText, repricePlan } from "./plan.ts";
+import { planEnquirySchema } from "../validation.ts";
 import { parseViatorProducts } from "./experiences.ts";
 
 const djerba = DESTINATION_SEED.find((d) => d.slug === "djerba")!;
@@ -328,4 +329,30 @@ test("the Sahara area covers Douz and Ksar Ghilane but not Tozeur", () => {
   assert.ok(within(33.457, 9.02), "Douz");
   assert.ok(within(32.99, 9.64), "Ksar Ghilane");
   assert.ok(!within(33.92, 8.13), "Tozeur has its own destination");
+});
+
+test("transport add-ons: listed for the inquiry in date order, and validated", () => {
+  assert.equal(addOnsText(undefined), "");
+  assert.equal(addOnsText([]), "");
+  assert.equal(
+    addOnsText([
+      { kind: "airport_dropoff", date: "2027-05-09" },
+      { kind: "private_driver", date: "2027-05-05" },
+      { kind: "airport_pickup", date: "2027-05-04" },
+    ]),
+    "TRANSPORT ADD-ONS (price on request)\n- 2027-05-04: Airport pickup\n- 2027-05-05: Private driver for the day\n- 2027-05-09: Airport drop-off",
+  );
+
+  const base = {
+    sessionId: "11111111-2222-4333-8444-555555555555",
+    name: "Guest",
+    email: "guest@example.com",
+    phone: "+33612345678",
+    consent: true,
+  };
+  const ok = planEnquirySchema.safeParse({ ...base, addOns: [{ kind: "airport_pickup", date: "2027-05-04" }] });
+  assert.equal(ok.success, true);
+  assert.equal(planEnquirySchema.safeParse(base).success, true, "add-ons are optional");
+  assert.equal(planEnquirySchema.safeParse({ ...base, addOns: [{ kind: "helicopter", date: "2027-05-04" }] }).success, false);
+  assert.equal(planEnquirySchema.safeParse({ ...base, addOns: [{ kind: "airport_pickup", date: "4 May" }] }).success, false);
 });

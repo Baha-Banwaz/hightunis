@@ -3,7 +3,6 @@
 import { useRef } from "react";
 import Image from "next/image";
 import { motion, transform, useScroll, useTransform } from "framer-motion";
-import Statement from "./Statement";
 import PartnerLogos from "@/app/components/PartnerLogos";
 import { wordmarkFont } from "@/app/fonts";
 import HeroPlannerBar, { HERO_BAR_SHAPE } from "./HeroPlannerBar";
@@ -87,17 +86,10 @@ export default function HomeHero() {
         </div>
       </div>
 
-      {/* 2. STATEMENT
-          The hero is 180vh, so its frame stays pinned for 80vh of scroll.
-          The photo finishes fading to white at 0.25 x 180vh = 45vh, the
-          planner bar then holds on its own, and only after that does the
-          statement start to rise: pulled up 24vh over the empty lower part
-          of the pinned frame, it enters at 180 - 24 - 100 = 56vh. That keeps
-          the gap below the bar small without cutting the hero effect short.
-          Transparent and above the hero's sticky frame. */}
-      <div className="relative z-20 -mt-[24vh]">
-        <Statement />
-      </div>
+      {/* The hero is 180vh, so its frame stays pinned for 80vh of scroll.
+          The photo finishes fading to white at 0.25 x 180vh = 45vh, and the
+          AI planner bar then holds on a clean white screen for the rest of
+          the pinned stretch before the partner logos come up. */}
       <PartnerLogos />
     </>
   );

@@ -11,7 +11,8 @@ import {
   type MotionValue,
 } from "framer-motion";
 import { usePlanner } from "@/app/components/planner/PlannerProvider";
-import { PLANNER_EXAMPLES } from "@/app/components/planner/examples";
+import { PLANNER_EXAMPLES, PLANNER_PROMPTS } from "@/app/components/planner/examples";
+import { useTypewriter } from "@/app/components/planner/useTypewriter";
 import AiOrb from "@/app/components/planner/AiOrb";
 
 /**
@@ -54,6 +55,9 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
   // While the bar cannot be seen it must not be reachable either: inert takes
   // it out of the tab order and the accessibility tree.
   const [active, setActive] = useState(false);
+
+  // Example trips type themselves into the empty bar while it is showing.
+  const prompt = useTypewriter(PLANNER_PROMPTS, active && !text);
 
   const barOpacity = useTransform(progress, toBarOpacity);
   const wordsOpacity = useTransform(progress, toWordsOpacity);
@@ -124,8 +128,8 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
           maxLength={500}
           autoComplete="off"
           enterKeyHint="go"
-          placeholder="Ask anything…"
-          className="flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/75 text-[17px] md:text-[26px] font-medium tracking-[-0.02em] focus-visible:!outline-none focus-visible:!shadow-none [text-shadow:0_1px_12px_rgba(0,0,0,0.25)]"
+          placeholder={prompt}
+          className="flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/75 text-[16px] md:text-[26px] font-medium tracking-[-0.02em] focus-visible:!outline-none focus-visible:!shadow-none [text-shadow:0_1px_12px_rgba(0,0,0,0.25)]"
         />
         <button
           type="submit"

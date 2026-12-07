@@ -6,7 +6,7 @@ import { consentRecord } from "@/lib/consent";
 import { sendEmail } from "@/lib/email";
 import { SITE_CONFIG } from "@/lib/site-config";
 import { latestPlan } from "@/lib/planner/session";
-import { planSummaryText } from "@/lib/planner/plan";
+import { addOnsText, planSummaryText } from "@/lib/planner/plan";
 
 // "Request this plan". Saves the plan as an ordinary inquiry, so it lands in
 // the /admin inbox with the usual status workflow, then emails the team.
@@ -53,8 +53,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "There is no plan to send yet. Ask the concierge for a plan first." }, { status: 404 });
   }
 
-  const summary = planSummaryText(plan);
-  const message = input.notes ? `${summary}\n\nGUEST NOTES\n${input.notes}` : summary;
+  const message = [planSummaryText(plan), addOnsText(input.addOns), input.notes ? `GUEST NOTES\n${input.notes}` : ""]
+    .filter(Boolean)
+    .join("\n\n");
 
   const { data: inquiry, error } = await supabaseAdmin
     .from("inquiries")

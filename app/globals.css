@@ -83,48 +83,131 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.5px;
 }
 
-/* The AI concierge orb (app/components/planner/AiOrb.tsx): an iridescent
-   soap-bubble ring. ::before is the coloured rim, a conic gradient masked to
-   a ring that turns; ::after is the glossy highlight that stays put, so the
-   bubble seems to catch the light while its colours drift. Faster while the
-   concierge is working. The reduced-motion rule above stills it. */
+/* The AI concierge orb (app/components/planner/AiOrb.tsx): a small sphere of
+   Mediterranean blue liquid. Blurred blobs of cobalt, sky and white drift
+   inside it on their own paths while the whole swirl slowly turns and the
+   outline wobbles; a gloss and an inner shadow make it a sphere. Every speed
+   hangs off --orb-speed, which drops while the concierge works, when a halo
+   also pulses. Sizes are in cqw (the orb is a size container), so the look
+   holds from 16px to 72px. */
 .ai-orb {
+  --orb-speed: 1;
   position: relative;
   display: inline-block;
   flex-shrink: 0;
-  border-radius: 9999px;
-  animation: ai-orb-breathe 5s ease-in-out infinite;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  container-type: size;
+  background: radial-gradient(circle at 50% 65%, #1f4fd1 0%, #0a2463 80%);
+  animation:
+    ai-orb-morph calc(9s * var(--orb-speed)) ease-in-out infinite,
+    ai-orb-halo calc(4s * var(--orb-speed)) ease-in-out infinite;
 }
-.ai-orb::before,
+.ai-orb[data-busy="true"] { --orb-speed: 0.4; }
+.ai-orb__swirl {
+  position: absolute;
+  inset: 0;
+  animation: ai-orb-spin calc(14s * var(--orb-speed)) linear infinite;
+}
+.ai-orb__blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(11cqw);
+}
+.ai-orb__blob--sky {
+  width: 75%; height: 75%; top: -12%; left: -14%;
+  background: #62b6ff;
+  animation: ai-orb-drift-a calc(7s * var(--orb-speed)) ease-in-out infinite;
+}
+.ai-orb__blob--white {
+  width: 46%; height: 46%; top: 38%; left: 40%;
+  background: #ffffff;
+  opacity: 0.9;
+  animation: ai-orb-drift-b calc(9s * var(--orb-speed)) ease-in-out infinite;
+}
+.ai-orb__blob--cobalt {
+  width: 85%; height: 85%; bottom: -34%; right: -26%;
+  background: #2f6bff;
+  animation: ai-orb-drift-c calc(11s * var(--orb-speed)) ease-in-out infinite;
+}
+.ai-orb__blob--navy {
+  width: 60%; height: 60%; top: 50%; left: -22%;
+  background: #071a4a;
+  animation: ai-orb-drift-b calc(13s * var(--orb-speed)) ease-in-out infinite reverse;
+}
+/* Gloss and depth, above the swirl and still while it moves. */
 .ai-orb::after {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 1;
   border-radius: inherit;
-}
-.ai-orb::before {
-  background: conic-gradient(from 0deg, #ff7a2f, #ffd447, #8ef59b, #38d6ff, #6f7bff, #c86bff, #ff5fa2, #ff7a2f);
-  -webkit-mask: radial-gradient(farthest-side at 47% 53%, transparent 66%, #000 76%, #000 90%, transparent 100%);
-  mask: radial-gradient(farthest-side at 47% 53%, transparent 66%, #000 76%, #000 90%, transparent 100%);
-  filter: saturate(1.25) blur(0.4px);
-  animation: ai-orb-spin 7s linear infinite;
-}
-.ai-orb::after {
   background:
-    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.95) 0 5%, rgba(255, 255, 255, 0) 16%),
-    radial-gradient(circle at 72% 78%, rgba(255, 255, 255, 0.35) 0 4%, rgba(255, 255, 255, 0) 14%),
-    radial-gradient(farthest-side, rgba(255, 255, 255, 0) 80%, rgba(255, 255, 255, 0.55) 97%, rgba(255, 255, 255, 0) 100%);
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.85) 0 6%, rgba(255, 255, 255, 0) 22%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, 0.28) 100%);
+  box-shadow:
+    inset 0 -8cqw 16cqw rgba(4, 16, 48, 0.45),
+    inset 0 5cqw 10cqw rgba(255, 255, 255, 0.25);
 }
-.ai-orb[data-busy="true"] { animation-duration: 1.6s; }
-.ai-orb[data-busy="true"]::before { animation-duration: 1.4s; }
 @keyframes ai-orb-spin {
   to { transform: rotate(1turn); }
 }
-@keyframes ai-orb-breathe {
-  0%, 100% { transform: scale(1, 1); }
-  33% { transform: scale(1.04, 0.97); }
-  66% { transform: scale(0.97, 1.03); }
+@keyframes ai-orb-drift-a {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(42%, 30%) scale(1.25); }
+  66% { transform: translate(12%, 62%) scale(0.85); }
 }
+@keyframes ai-orb-drift-b {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  30% { transform: translate(-70%, -40%) scale(1.3); }
+  65% { transform: translate(-20%, -90%) scale(0.8); }
+}
+@keyframes ai-orb-drift-c {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  40% { transform: translate(-40%, -45%) scale(0.9); }
+  75% { transform: translate(-10%, -20%) scale(1.2); }
+}
+@keyframes ai-orb-morph {
+  0%, 100% { border-radius: 50%; }
+  33% { border-radius: 46% 54% 52% 48% / 53% 46% 54% 47%; }
+  66% { border-radius: 53% 47% 46% 54% / 47% 54% 46% 53%; }
+}
+@keyframes ai-orb-halo {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(98, 182, 255, 0), 0 4px 14px -6px rgba(31, 79, 209, 0.55); }
+  /* px, not cqw: on the orb itself cqw would measure the page, not the orb. */
+  50% { box-shadow: 0 0 0 3px rgba(98, 182, 255, 0.28), 0 6px 18px -6px rgba(31, 79, 209, 0.7); }
+}
+/* Reduced motion: the rule above stills everything. Nothing moves or
+   scales then, but the white light inside keeps slowly fading in and out,
+   so the orb still looks alive. */
+@keyframes ai-orb-fade {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-orb .ai-orb__blob--white { animation: ai-orb-fade 5s ease-in-out infinite !important; }
+}
+
+/* The concierge's status line while it works: a light sweeps across the text. */
+.ai-shimmer {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.5) 40%, #1f4fd1 50%, rgba(0, 0, 0, 0.5) 60%, rgba(0, 0, 0, 0.5) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ai-shimmer 2.2s linear infinite;
+}
+@keyframes ai-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+/* A step of the concierge's work arriving in the list. */
+@keyframes ai-step-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.ai-step-in { animation: ai-step-in 0.35s ease-out both; }
 
 /* Liquid glass: the hero's planner bar, over the photo it reveals. A smoked,
    blurred and saturated pane with a bright rim and an inner sheen. */

@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
+import { TRANSPORT_ADD_ONS, type TransportAddOn } from "@/lib/planner/types";
+import { shortDate } from "./PlanView";
 
 const fieldClass =
   "w-full rounded-2xl border border-black/20 bg-white px-4 py-3 text-sm text-black placeholder:text-black/40 focus-visible:!rounded-2xl aria-[invalid=true]:border-red-700";
@@ -11,15 +13,18 @@ const labelClass = "block text-[10px] font-bold uppercase tracking-[2px] mb-2";
 /**
  * "Request this plan": name, email, phone, notes and consent. The plan is
  * not sent from here; the server attaches the last plan it priced for this
- * session.
+ * session. The transport add-ons chosen on the day cards are sent with it,
+ * to be quoted by hand.
  */
 export default function EnquiryForm({
   sessionId,
   hasPartnerLinks,
+  addOns = [],
   onCancel,
 }: {
   sessionId: string;
   hasPartnerLinks: boolean;
+  addOns?: TransportAddOn[];
   onCancel: () => void;
 }) {
   const id = useId();
@@ -50,7 +55,14 @@ export default function EnquiryForm({
       const res = await fetch("/api/planner/enquiry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, ...form, notes: form.notes || undefined, consent: true, company }),
+        body: JSON.stringify({
+          sessionId,
+          ...form,
+          notes: form.notes || undefined,
+          addOns: addOns.length ? addOns : undefined,
+          consent: true,
+          company,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -88,6 +100,24 @@ export default function EnquiryForm({
       <p className="mt-2 text-sm text-black/70 leading-relaxed">
         We confirm everything by hand before anything is booked. No payment is taken here.
       </p>
+
+      {addOns.length > 0 && (
+        <div className="mt-4 rounded-2xl bg-[#f4f4f2] px-4 py-3">
+          <p className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">Transport you added</p>
+          <ul className="mt-2 text-sm space-y-1">
+            {[...addOns]
+              .sort((a, b) => a.date.localeCompare(b.date))
+              .map((a) => (
+                <li key={`${a.kind}-${a.date}`} className="flex justify-between gap-3">
+                  <span>
+                    {shortDate(a.date)} · {TRANSPORT_ADD_ONS[a.kind]}
+                  </span>
+                  <span className="text-black/55 whitespace-nowrap">price on request</span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 rounded-2xl border border-red-700 px-4 py-3 text-xs font-bold uppercase tracking-[2px] text-red-700 leading-[1.7]">
