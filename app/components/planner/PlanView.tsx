@@ -229,7 +229,12 @@ export default function PlanView({ plan, onRequest }: { plan: Plan; onRequest?: 
         <p className="mt-2 text-xs text-black/60 leading-relaxed">
           {totals.payLocallyEur > 0 && <>Plus {eur(totals.payLocallyEur)} in local taxes paid at the hotels. </>}
           {totals.partnerLinksEur > 0 && <>Items marked Book ({eur(totals.partnerLinksEur)}) are booked and paid directly with our partners. </>}
-          {totals.hightunisEur > 0 && <>HighTunis arranges the rest ({eur(totals.hightunisEur)}) and confirms availability and price with you before anything is booked. </>}
+          {totals.hightunisEur > 0 && (
+            <>
+              HighTunis arranges {totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability
+              and price with you before anything is booked.{" "}
+            </>
+          )}
           Prices are indicative until confirmed.
         </p>
       </Section>
