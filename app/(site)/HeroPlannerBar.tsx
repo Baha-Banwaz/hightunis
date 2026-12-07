@@ -10,6 +10,7 @@ import {
   type MotionValue,
 } from "framer-motion";
 import { usePlanner } from "@/app/components/planner/PlannerProvider";
+import { PLANNER_EXAMPLES } from "@/app/components/planner/examples";
 
 /**
  * The trip planner's search bar, revealed inside the pinned hero.
@@ -33,11 +34,6 @@ export const BAR_IN_END = 0.75 * PINNED_FRACTION;
 const toOpacity = transform([BAR_IN_START, BAR_IN_END], [0, 1]);
 const toY = transform([BAR_IN_START, BAR_IN_END], [20, 0]);
 
-export const PLANNER_EXAMPLES = [
-  "4 nights in Djerba, beach + desert",
-  "A week: Tunis, Hammamet, Sahara",
-  "Romantic weekend in Sidi Bou Said",
-];
 
 export default function HeroPlannerBar({ progress }: { progress: MotionValue<number> }) {
   const reduceMotion = useReducedMotion();

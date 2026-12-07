@@ -113,6 +113,25 @@ export const bookingInquirySchema = z.object({
   company: honeypot,
 });
 
+/**
+ * "Request this plan" from the AI trip planner. The plan itself is not taken
+ * from the client: the route loads the last plan the server priced for this
+ * session.
+ */
+export const planEnquirySchema = z.object({
+  sessionId: z.uuid("This plan has expired. Please plan again."),
+  name: requiredText(120, "Name"),
+  email,
+  phone,
+  notes: text(2000).optional(),
+  consent: z.literal(true, {
+    error: "Please confirm you are happy for us to contact you about this enquiry",
+  }),
+  company: honeypot,
+});
+
+export type PlanEnquiry = z.infer<typeof planEnquirySchema>;
+
 export const publicInquirySchema = z.discriminatedUnion("kind", [
   contactInquirySchema,
   bookingInquirySchema,
