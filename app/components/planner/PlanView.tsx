@@ -37,7 +37,7 @@ function BookingTag({ bookedBy, url, name }: { bookedBy: string; url: string | n
         href={url}
         target="_blank"
         rel="noopener noreferrer sponsored"
-        className="inline-flex items-center gap-1 bg-black text-white px-3 py-2 text-[10px] font-bold uppercase tracking-[2px] hover:bg-black/80 transition-colors"
+        className="inline-flex items-center gap-1 rounded-full bg-black text-white px-4 py-2 text-[10px] font-bold uppercase tracking-[2px] hover:bg-black/80 transition-colors focus-visible:!rounded-full"
       >
         Book <span className="sr-only">{name} (opens in a new tab)</span>
         <ArrowUpRight size={12} aria-hidden="true" />
@@ -49,13 +49,13 @@ function BookingTag({ bookedBy, url, name }: { bookedBy: string; url: string | n
 
 function StayCard({ stay }: { stay: StayLine }) {
   return (
-    <li className="border-2 border-black">
+    <li className="rounded-3xl border border-black/10 bg-white overflow-hidden">
       <Photo src={stay.photo} alt={stay.name} />
       <div className="p-4 flex flex-col gap-2">
         <div className="flex flex-wrap gap-2">
-          {stay.kind === "partner" && <span className={`${label} bg-black text-white px-2 py-1`}>HighTunis partner</span>}
-          {stay.refundable === true && <span className={`${label} border border-black px-2 py-1`}>Refundable</span>}
-          {stay.refundable === false && <span className={`${label} border border-black/30 text-black/60 px-2 py-1`}>Non-refundable</span>}
+          {stay.kind === "partner" && <span className={`${label} rounded-full bg-black text-white px-2.5 py-1`}>HighTunis partner</span>}
+          {stay.refundable === true && <span className={`${label} rounded-full border border-black px-2.5 py-1`}>Refundable</span>}
+          {stay.refundable === false && <span className={`${label} rounded-full border border-black/30 text-black/60 px-2.5 py-1`}>Non-refundable</span>}
         </div>
         <h4 className="text-lg font-medium tracking-[-0.02em] leading-tight">{stay.name}</h4>
         <p className={`${label} text-black/60`}>
@@ -86,7 +86,7 @@ function StayCard({ stay }: { stay: StayLine }) {
 
 function ExperienceCard({ exp }: { exp: ExperienceLine }) {
   return (
-    <li className="border-2 border-black grid grid-cols-[96px_1fr]">
+    <li className="rounded-2xl border border-black/10 bg-white overflow-hidden grid grid-cols-[96px_1fr]">
       <div className="h-full [&>*]:h-full [&>*]:aspect-auto">
         <Photo src={exp.photo} alt="" />
       </div>
@@ -111,7 +111,7 @@ function ExperienceCard({ exp }: { exp: ExperienceLine }) {
 
 function TransferRow({ t }: { t: TransferLine }) {
   return (
-    <li className="flex items-start justify-between gap-3 py-3 border-b border-black/15 last:border-b-0">
+    <li className="flex items-start justify-between gap-3 py-3 border-b border-black/10 last:border-b-0">
       <div>
         <p className="text-sm font-medium">
           {t.from} → {t.to}
@@ -134,7 +134,7 @@ function TransferRow({ t }: { t: TransferLine }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-6">
-      <h3 className={`${label} border-b-2 border-black pb-2 mb-3`}>{title}</h3>
+      <h3 className={`${label} text-black/55 mb-3`}>{title}</h3>
       {children}
     </section>
   );
@@ -146,17 +146,17 @@ export default function PlanView({ plan, onRequest }: { plan: Plan; onRequest?: 
   const pendingCount = plan.transfers.filter((t) => t.totalEur === null).length;
   const travellers = plan.adults + plan.childrenAges.length;
   return (
-    <div className="mt-4 border-t-2 border-black pt-5">
+    <div className="mt-4 rounded-[28px] bg-[#f4f4f2] p-5 md:p-7">
       <p className={`${label} text-black/60`}>
         Your plan · {shortDate(plan.checkin)} – {shortDate(plan.checkout)} · {travellers} guest{travellers === 1 ? "" : "s"}
       </p>
       <p className="mt-3 text-[15px] leading-relaxed">{plan.intro}</p>
 
       <Section title="Day by day">
-        <ol className="relative border-l-2 border-black ml-1">
+        <ol className="relative border-l border-black/15 ml-1.5">
           {plan.days.map((day) => (
             <li key={day.date + day.title} className="pl-5 pb-5 last:pb-0 relative">
-              <span className="absolute -left-[7px] top-1 w-3 h-3 bg-black" aria-hidden="true" />
+              <span className="absolute -left-[6.5px] top-1 w-3 h-3 rounded-full bg-black ring-4 ring-[#f4f4f2]" aria-hidden="true" />
               <p className={`${label} text-black/60`}>
                 {shortDate(day.date)} · {day.location}
               </p>
@@ -195,7 +195,7 @@ export default function PlanView({ plan, onRequest }: { plan: Plan; onRequest?: 
 
       {plan.transfers.length > 0 && (
         <Section title="Private transfers">
-          <ul>
+          <ul className="rounded-2xl bg-white px-4">
             {plan.transfers.map((t) => (
               <TransferRow key={t.ref} t={t} />
             ))}
@@ -214,7 +214,7 @@ export default function PlanView({ plan, onRequest }: { plan: Plan; onRequest?: 
       )}
 
       <Section title="Indicative total">
-        <dl className="text-sm">
+        <dl className="text-sm rounded-2xl bg-white px-4 py-2">
           {(
             [
               ["Stays", totals.staysEur, false],
@@ -229,7 +229,7 @@ export default function PlanView({ plan, onRequest }: { plan: Plan; onRequest?: 
                 <dd>{v > 0 ? `${eur(v)}${pending ? " + on request" : ""}` : "On request"}</dd>
               </div>
             ))}
-          <div className="flex justify-between py-2 mt-1 border-t-2 border-black text-base font-bold">
+          <div className="flex justify-between py-2 mt-1 border-t border-black/15 text-base font-bold">
             <dt>Total</dt>
             <dd>{totals.totalEur > 0 ? eur(totals.totalEur) : "On request"}</dd>
           </div>
@@ -257,7 +257,7 @@ export default function PlanView({ plan, onRequest }: { plan: Plan; onRequest?: 
       <button
         type="button"
         onClick={onRequest}
-        className="mt-6 w-full bg-black text-white px-6 py-4 text-[11px] font-bold uppercase tracking-[3px] hover:bg-black/80 transition-colors"
+        className="mt-6 w-full rounded-full bg-black text-white px-6 py-4 text-[11px] font-bold uppercase tracking-[3px] hover:bg-black/80 transition-colors focus-visible:!rounded-full"
       >
         Request this plan
       </button>

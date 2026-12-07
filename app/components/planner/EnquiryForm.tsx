@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
 
 const fieldClass =
-  "w-full border-2 border-black bg-white px-4 py-3 text-sm text-black placeholder:text-black/40 aria-[invalid=true]:border-red-700";
+  "w-full rounded-2xl border border-black/20 bg-white px-4 py-3 text-sm text-black placeholder:text-black/40 focus-visible:!rounded-2xl aria-[invalid=true]:border-red-700";
 const labelClass = "block text-[10px] font-bold uppercase tracking-[2px] mb-2";
 
 /**
@@ -67,7 +67,7 @@ export default function EnquiryForm({
 
   if (state === "sent") {
     return (
-      <div ref={doneRef} tabIndex={-1} role="status" className="mt-6 border-2 border-black p-5">
+      <div ref={doneRef} tabIndex={-1} role="status" className="mt-6 rounded-[28px] border border-black/10 bg-white p-5 md:p-6">
         <p className="text-[10px] font-bold uppercase tracking-[2px]">Request received</p>
         <p className="mt-3 text-[15px] leading-relaxed">
           Thank you. Your plan is with our concierge, who will confirm availability and prices with you directly, usually within a day.
@@ -81,7 +81,7 @@ export default function EnquiryForm({
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <form onSubmit={submit} noValidate className="mt-6 border-2 border-black p-5 relative" aria-labelledby={`${id}-title`}>
+    <form onSubmit={submit} noValidate className="mt-6 rounded-[28px] border border-black/10 bg-white p-5 md:p-6 relative" aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`} className="text-[10px] font-bold uppercase tracking-[2px]">
         Request this plan
       </h3>
@@ -90,7 +90,7 @@ export default function EnquiryForm({
       </p>
 
       {error && (
-        <p role="alert" className="mt-4 border-2 border-red-700 px-4 py-3 text-xs font-bold uppercase tracking-[2px] text-red-700 leading-[1.7]">
+        <p role="alert" className="mt-4 rounded-2xl border border-red-700 px-4 py-3 text-xs font-bold uppercase tracking-[2px] text-red-700 leading-[1.7]">
           {error}
         </p>
       )}
@@ -140,14 +140,14 @@ export default function EnquiryForm({
         <button
           type="submit"
           disabled={state === "sending"}
-          className="flex-1 bg-black text-white px-6 py-4 text-[11px] font-bold uppercase tracking-[3px] hover:bg-black/80 transition-colors disabled:opacity-50"
+          className="flex-1 rounded-full bg-black text-white px-6 py-4 text-[11px] font-bold uppercase tracking-[3px] hover:bg-black/80 transition-colors disabled:opacity-50"
         >
           {state === "sending" ? "Sending…" : "Send my request"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="border-2 border-black px-6 py-4 text-[11px] font-bold uppercase tracking-[3px] hover:bg-black hover:text-white transition-colors"
+          className="rounded-full border border-black/20 px-6 py-4 text-[11px] font-bold uppercase tracking-[3px] hover:bg-black hover:text-white transition-colors"
         >
           Back
         </button>

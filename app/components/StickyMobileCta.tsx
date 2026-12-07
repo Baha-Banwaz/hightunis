@@ -22,7 +22,7 @@ const HIDDEN_ON = ["/contact", "/thank-you"];
  */
 export default function StickyMobileCta() {
   const pathname = usePathname();
-  const { open } = usePlanner();
+  const { open, hasSession } = usePlanner();
   const [visible, setVisible] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
@@ -56,7 +56,9 @@ export default function StickyMobileCta() {
     }
   };
 
-  if (dismissed || HIDDEN_ON.includes(pathname)) return null;
+  // Once the planner has been opened, its orb in the corner takes this
+  // bar's place.
+  if (dismissed || hasSession || HIDDEN_ON.includes(pathname)) return null;
 
   return (
     <div
