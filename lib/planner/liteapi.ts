@@ -44,9 +44,10 @@ export type HotelSearchOptions = {
    */
   bookingUrlTemplate?: string;
   /**
-   * Extra margin, in percent, asked of LiteAPI on top of its rates. Left out
-   * by default, so LiteAPI applies the account's own default: the same prices
-   * the white-label storefront shows, so the plan matches the Book page.
+   * Margin, in percent, asked of LiteAPI on top of net rates. Left out by
+   * default, so LiteAPI applies the account's default Markup (Connect ->
+   * Commission), which the white-label storefront also uses: the plan then
+   * matches the Book page.
    */
   marginPercent?: number;
   fetchImpl?: typeof fetch;
