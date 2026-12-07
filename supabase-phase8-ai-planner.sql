@@ -116,7 +116,8 @@ CREATE TABLE IF NOT EXISTS public.transfer_prices (
   CONSTRAINT transfer_prices_route_vehicle UNIQUE (from_destination_id, to_destination_id, vehicle)
 );
 
--- Placeholder prices only. Replace before launch.
+-- Placeholder prices: guests see "Price on request" until you set a real price
+-- and is_placeholder = false. The figures only pick the cheapest vehicle mix.
 INSERT INTO public.transfer_prices
   (from_destination_id, to_destination_id, vehicle, max_guests, price_eur, duration_minutes)
 SELECT f.id, t.id, v.vehicle, v.max_guests, v.price, r.minutes
@@ -131,7 +132,18 @@ FROM (VALUES
   ('mahdia',              'djerba',   300, 360, 240),
   ('djerba',              'tozeur',   280, 340, 240),
   ('djerba',              'sahara',   260, 320, 180),
-  ('tozeur',              'sahara',   150, 200, 120)
+  ('tozeur',              'sahara',   150, 200, 120),
+  -- Added in phase 8c, so a fresh install has every route:
+  ('tunis-sidi-bou-said', 'sahara',   500, 600, 360),
+  ('hammamet',            'mahdia',   120, 180, 105),
+  ('hammamet',            'tozeur',   400, 490, 300),
+  ('hammamet',            'djerba',   430, 520, 300),
+  ('hammamet',            'sahara',   450, 540, 330),
+  ('sousse',              'tozeur',   330, 400, 255),
+  ('sousse',              'djerba',   350, 420, 240),
+  ('sousse',              'sahara',   370, 450, 270),
+  ('mahdia',              'tozeur',   330, 400, 270),
+  ('mahdia',              'sahara',   330, 400, 240)
 ) AS r(from_slug, to_slug, sedan_price, van_price, minutes)
 JOIN public.destinations f ON f.slug = r.from_slug
 JOIN public.destinations t ON t.slug = r.to_slug
@@ -221,7 +233,8 @@ COMMIT;
 --    Expect: 7
 SELECT count(*) AS destinations FROM public.destinations;
 
--- 2. Placeholder transfers: 22 rows (11 routes x 2 vehicles), all placeholders.
+-- 2. Placeholder transfers: 42 rows (21 routes x 2 vehicles), all placeholders,
+--    shown to guests as "Price on request" until is_placeholder = false.
 SELECT count(*) AS transfers, bool_and(is_placeholder) AS all_placeholder
 FROM public.transfer_prices;
 

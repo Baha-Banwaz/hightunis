@@ -58,9 +58,9 @@ export type TransferLine = {
   vehicle: string;
   vehicles: number;
   date: string | null;
-  totalEur: number;
+  /** null when the price is on request: HighTunis quotes it on confirming. */
+  totalEur: number | null;
   durationMinutes: number | null;
-  placeholderPrice: boolean;
   bookedBy: "hightunis";
 };
 
@@ -92,6 +92,8 @@ export type Plan = {
     partnerLinksEur: number;
     /** Part of the total HighTunis arranges and confirms by hand. */
     hightunisEur: number;
+    /** Items whose price is on request, left out of every total above. */
+    onRequestCount: number;
   };
 };
 

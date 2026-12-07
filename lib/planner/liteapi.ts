@@ -114,18 +114,32 @@ function amountOf(v: unknown): number | null {
   return total;
 }
 
-function bookingUrlFor(template: string | undefined, hotelId: string, p: HotelSearchParams): string | null {
+/**
+ * A link to the hotel's page on the LiteAPI (Nuitee) white-label site, with
+ * the dates and rooms filled in. Per Nuitee's "Deeplinking to Whitelabel"
+ * guide (docs.nuitee.com/docs/deeplinking-to-whitelabel): the hotel details
+ * page is /hotels/{hotelId}, rooms and guests go in `occupancies` as
+ * base64(JSON.stringify([{adults, children}])), and `currency` is a global
+ * parameter that otherwise defaults to USD.
+ *
+ * `template` is normally the site's origin (https://hightunis.nuitee.link or
+ * a custom domain). A template with {hotelId} {checkin} {checkout}
+ * {occupancies} {adults} {children} placeholders is also accepted.
+ */
+export function bookingUrlFor(template: string | undefined, hotelId: string, p: HotelSearchParams): string | null {
   if (!template) return null;
+  const occupancies = Buffer.from(JSON.stringify(buildOccupancies(p.adults, p.childrenAges))).toString("base64");
   const values: Record<string, string> = {
     hotelId: encodeURIComponent(hotelId),
     checkin: p.checkin,
     checkout: p.checkout,
+    occupancies: encodeURIComponent(occupancies),
     adults: String(p.adults),
     children: p.childrenAges.join(","),
   };
   let url = template.includes("{")
-    ? template.replace(/\{(hotelId|checkin|checkout|adults|children)\}/g, (_m, k: string) => values[k] ?? "")
-    : `${template.replace(/\/+$/, "")}/hotels/${values.hotelId}?checkin=${p.checkin}&checkout=${p.checkout}&adults=${p.adults}${p.childrenAges.length ? `&children=${values.children}` : ""}`;
+    ? template.replace(/\{(hotelId|checkin|checkout|occupancies|adults|children)\}/g, (_m, k: string) => values[k] ?? "")
+    : `${template.replace(/\/+$/, "")}/hotels/${values.hotelId}?checkin=${p.checkin}&checkout=${p.checkout}&occupancies=${values.occupancies}&currency=EUR`;
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:") return null;

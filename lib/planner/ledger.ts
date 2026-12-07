@@ -67,9 +67,11 @@ export type TransferItem = {
   vehicle: string;
   vehicles: number;
   guests: number;
-  totalEur: number;
+  /** null: the price is not decided yet, so it is "on request". */
+  totalEur: number | null;
   durationMinutes: number | null;
-  placeholderPrice: boolean;
+  /** Set on quotes saved before "on request" existed; true means the same. */
+  placeholderPrice?: boolean;
 };
 
 export type LedgerItem = PartnerStayItem | HotelItem | ExperienceItem | TransferItem;

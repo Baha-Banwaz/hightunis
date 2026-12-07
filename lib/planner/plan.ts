@@ -214,14 +214,15 @@ export function repricePlan(
       vehicle: item.vehicle,
       vehicles: item.vehicles,
       date: date ?? null,
-      totalEur: item.totalEur,
+      // Quotes saved before "on request" existed carry placeholderPrice.
+      totalEur: item.placeholderPrice ? null : item.totalEur,
       durationMinutes: item.durationMinutes,
-      placeholderPrice: item.placeholderPrice,
       bookedBy: "hightunis",
     });
   }
 
-  const sum = (xs: { totalEur: number }[]) => roundEur(xs.reduce((s, x) => s + x.totalEur, 0));
+  // Prices on request (null) are left out of every total and counted instead.
+  const sum = (xs: { totalEur: number | null }[]) => roundEur(xs.reduce((s, x) => s + (x.totalEur ?? 0), 0));
   const staysEur = sum(stays);
   const transfersEur = sum(transfers);
   const experiencesEur = sum(experiences);
@@ -246,6 +247,7 @@ export function repricePlan(
       payLocallyEur: roundEur(stays.reduce((s, x) => s + x.payLocallyEur, 0)),
       partnerLinksEur: sum(everything.filter((x) => x.bookedBy === "partner_link")),
       hightunisEur: sum(everything.filter((x) => x.bookedBy === "hightunis")),
+      onRequestCount: transfers.filter((t) => t.totalEur === null).length,
     },
   };
 
@@ -285,7 +287,7 @@ export function planSummaryText(plan: Plan): string {
     lines.push("", "TRANSFERS");
     for (const t of plan.transfers) {
       lines.push(
-        `- ${t.from} to ${t.to}${t.date ? `, ${t.date}` : ""}: ${t.vehicles} x ${t.vehicle}, ${eur(t.totalEur)}${t.placeholderPrice ? " (PLACEHOLDER PRICE)" : ""} [${how(t.bookedBy)}]`,
+        `- ${t.from} to ${t.to}${t.date ? `, ${t.date}` : ""}: ${t.vehicles} x ${t.vehicle}, ${t.totalEur === null ? "PRICE ON REQUEST" : eur(t.totalEur)} [${how(t.bookedBy)}]`,
       );
     }
   }
@@ -294,6 +296,10 @@ export function planSummaryText(plan: Plan): string {
     `TOTAL ${eur(plan.totals.totalEur)} (stays ${eur(plan.totals.staysEur)}, transfers ${eur(plan.totals.transfersEur)}, experiences ${eur(plan.totals.experiencesEur)})`,
     `HighTunis to arrange: ${eur(plan.totals.hightunisEur)}; booked by the guest via partner links: ${eur(plan.totals.partnerLinksEur)}`,
   );
+  // Plans saved before onRequestCount existed have no such field.
+  if (plan.totals.onRequestCount) {
+    lines.push(`Not in the total: ${plan.totals.onRequestCount} transfer${plan.totals.onRequestCount === 1 ? "" : "s"} on request, to quote to the guest`);
+  }
   if (plan.totals.payLocallyEur) lines.push(`Paid locally at hotels: ${eur(plan.totals.payLocallyEur)}`);
   if (plan.notes.length) lines.push("", "NOTES", ...plan.notes.map((n) => `- ${n}`));
   return lines.join("\n");

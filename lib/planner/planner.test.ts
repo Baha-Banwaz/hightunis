@@ -127,7 +127,14 @@ test("parseRatesResponse filters, floors at the SSP and ranks", () => {
   assert.equal(lux.nights, 3);
   assert.equal(lux.ref, hotelRef("offer-lux-rfn"));
   assert.match(lux.ref, /^hotel:[0-9a-f]{10}$/);
-  assert.equal(lux.bookingUrl, "https://book.example.com/hotels/lux-rfn?checkin=2027-03-01&checkout=2027-03-04&adults=2");
+  // Nuitee white-label deep link: occupancies is base64 of the rooms array.
+  const occ = Buffer.from(JSON.stringify([{ adults: 2, children: [] }])).toString("base64");
+  assert.equal(
+    lux.bookingUrl,
+    `https://book.example.com/hotels/lux-rfn?checkin=2027-03-01&checkout=2027-03-04&occupancies=${encodeURIComponent(occ)}&currency=EUR`,
+  );
+  const decoded = JSON.parse(Buffer.from(decodeURIComponent(new URL(lux.bookingUrl!).searchParams.get("occupancies")!), "base64").toString());
+  assert.deepEqual(decoded, [{ adults: 2, children: [] }]);
   assert.equal(hotels[2]!.refundable, false);
 });
 
@@ -177,7 +184,9 @@ test("quoteTransfer picks the cheapest way to move everyone", () => {
     { id: "s", vehicle: "sedan", max_guests: 3, price_eur: 100, duration_minutes: 60, is_placeholder: true },
     { id: "v", vehicle: "van", max_guests: 7, price_eur: 150, duration_minutes: 60, is_placeholder: false },
   ];
-  assert.equal(quoteTransfer(rows, "a", "b", 2)!.vehicle, "sedan");
+  const two = quoteTransfer(rows, "a", "b", 2)!;
+  assert.equal(two.vehicle, "sedan");
+  assert.equal(two.totalEur, null, "a placeholder price is never shown: on request");
   const five = quoteTransfer(rows, "a", "b", 5)!;
   assert.equal(five.vehicle, "van");
   assert.equal(five.totalEur, 150);
@@ -209,7 +218,11 @@ test("repricePlan prices from the ledger and drops invented refs", () => {
     [hotelItem.ref, hotelItem],
     ["stay:s1", { kind: "partner_stay", ref: "stay:s1", name: "Dar Tozeur", destination: "tozeur", type: "dar", description: null, photo: null, maxGuests: 4, pricePerNightEur: 300, checkin: "2027-03-04", checkout: "2027-03-06", nights: 2, totalEur: 600 }],
     ["exp:e1", { kind: "experience", ref: "exp:e1", title: "Camel ride", destination: "sahara", fromPriceEur: 40, rating: 4.8, reviews: 50, duration: "2 h", photo: null, url: "https://www.viator.com/x" }],
-    ["transfer:t1:1", { kind: "transfer", ref: "transfer:t1:1", from: "djerba", to: "tozeur", vehicle: "van", vehicles: 1, guests: 2, totalEur: 340, durationMinutes: 240, placeholderPrice: true }],
+    ["transfer:t1:1", { kind: "transfer", ref: "transfer:t1:1", from: "djerba", to: "tozeur", vehicle: "van", vehicles: 1, guests: 2, totalEur: 340, durationMinutes: 240 }],
+    // Not decided yet: on request.
+    ["transfer:t2:1", { kind: "transfer", ref: "transfer:t2:1", from: "tozeur", to: "sahara", vehicle: "sedan", vehicles: 1, guests: 2, totalEur: null, durationMinutes: 120 }],
+    // Saved before "on request" existed: a number, but marked placeholder.
+    ["transfer:t3:1", { kind: "transfer", ref: "transfer:t3:1", from: "sahara", to: "djerba", vehicle: "sedan", vehicles: 1, guests: 2, totalEur: 260, durationMinutes: 180, placeholderPrice: true }],
   ]);
   const draft = planDraftSchema.parse({
     intro: "A calm week.",
@@ -219,7 +232,7 @@ test("repricePlan prices from the ledger and drops invented refs", () => {
     days: [{ date: "2027-03-01", title: "Arrival", location: "Djerba", activities: ["Swim"] }],
     stays: [{ ref: "stay:s1" }, { ref: hotelItem.ref }, { ref: "hotel:invented" }, { ref: hotelItem.ref }],
     experiences: [{ ref: "exp:e1", date: "2027-03-05" }, { ref: "stay:s1" }],
-    transfers: [{ ref: "transfer:t1:1" }],
+    transfers: [{ ref: "transfer:t1:1" }, { ref: "transfer:t2:1" }, { ref: "transfer:t3:1" }],
     notes: ["City tax is paid at the hotel."],
   });
   const { plan, dropped } = repricePlan(draft, ledger, (s) => s.toUpperCase());
@@ -228,14 +241,17 @@ test("repricePlan prices from the ledger and drops invented refs", () => {
   assert.equal(plan.stays[1]!.bookedBy, "hightunis");
   assert.equal(plan.experiences[0]!.totalEur, 80, "per person x 2");
   assert.equal(plan.totals.staysEur, 1500);
-  assert.equal(plan.totals.transfersEur, 340);
+  assert.deepEqual(plan.transfers.map((t) => t.totalEur), [340, null, null], "placeholders are on request");
+  assert.equal(plan.totals.transfersEur, 340, "on request is left out of the totals");
+  assert.equal(plan.totals.onRequestCount, 2);
   assert.equal(plan.totals.experiencesEur, 80);
   assert.equal(plan.totals.totalEur, 1920);
   assert.equal(plan.totals.payLocallyEur, 15);
   assert.equal(plan.totals.partnerLinksEur, 80);
   assert.equal(plan.totals.hightunisEur, 1840);
   const text = planSummaryText(plan);
-  assert.match(text, /PLACEHOLDER PRICE/);
+  assert.equal(text.match(/PRICE ON REQUEST/g)?.length, 2);
+  assert.match(text, /Not in the total: 2 transfers on request/);
   assert.match(text, /TOTAL EUR 1,920/);
 });
 

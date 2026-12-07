@@ -122,7 +122,11 @@ function TransferRow({ t }: { t: TransferLine }) {
             .join(" · ")}
         </p>
       </div>
-      <p className="text-sm font-bold whitespace-nowrap">{eur(t.totalEur)}</p>
+      {t.totalEur === null ? (
+        <p className={`${label} text-black/60 whitespace-nowrap pt-0.5`}>Price on request</p>
+      ) : (
+        <p className="text-sm font-bold whitespace-nowrap">{eur(t.totalEur)}</p>
+      )}
     </li>
   );
 }
@@ -138,6 +142,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function PlanView({ plan, onRequest }: { plan: Plan; onRequest?: () => void }) {
   const { totals } = plan;
+  // Counted from the lines, so plans saved before onRequestCount still work.
+  const pendingCount = plan.transfers.filter((t) => t.totalEur === null).length;
   const travellers = plan.adults + plan.childrenAges.length;
   return (
     <div className="mt-4 border-t-2 border-black pt-5">
@@ -209,24 +215,32 @@ export default function PlanView({ plan, onRequest }: { plan: Plan; onRequest?: 
 
       <Section title="Indicative total">
         <dl className="text-sm">
-          {[
-            ["Stays", totals.staysEur],
-            ["Transfers", totals.transfersEur],
-            ["Experiences", totals.experiencesEur],
-          ]
-            .filter(([, v]) => (v as number) > 0)
-            .map(([k, v]) => (
-              <div key={k as string} className="flex justify-between py-1">
+          {(
+            [
+              ["Stays", totals.staysEur, false],
+              ["Transfers", totals.transfersEur, pendingCount > 0],
+              ["Experiences", totals.experiencesEur, false],
+            ] as const
+          )
+            .filter(([, v, pending]) => v > 0 || pending)
+            .map(([k, v, pending]) => (
+              <div key={k} className="flex justify-between py-1">
                 <dt>{k}</dt>
-                <dd>{eur(v as number)}</dd>
+                <dd>{v > 0 ? `${eur(v)}${pending ? " + on request" : ""}` : "On request"}</dd>
               </div>
             ))}
           <div className="flex justify-between py-2 mt-1 border-t-2 border-black text-base font-bold">
             <dt>Total</dt>
-            <dd>{eur(totals.totalEur)}</dd>
+            <dd>{totals.totalEur > 0 ? eur(totals.totalEur) : "On request"}</dd>
           </div>
         </dl>
         <p className="mt-2 text-xs text-black/60 leading-relaxed">
+          {pendingCount > 0 && (
+            <>
+              {pendingCount === 1 ? "The transfer marked price on request is" : "Transfers marked price on request are"} not in the total;
+              HighTunis quotes {pendingCount === 1 ? "it" : "them"} when confirming your plan.{" "}
+            </>
+          )}
           {totals.payLocallyEur > 0 && <>Plus {eur(totals.payLocallyEur)} in local taxes paid at the hotels. </>}
           {totals.partnerLinksEur > 0 && <>Items marked Book ({eur(totals.partnerLinksEur)}) are booked and paid directly with our partners. </>}
           {totals.hightunisEur > 0 && (

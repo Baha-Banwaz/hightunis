@@ -25,7 +25,7 @@ Create `.env.local` (and set the same values in Vercel → Project → Settings 
 | `NEXT_PUBLIC_SITE_URL` | public | Canonical site URL for SEO/sitemap (optional; defaults to the Vercel URL) |
 | `ANTHROPIC_API_KEY` | **server-only** | AI trip planner (`/api/planner`). Without it the planner reports it is unavailable. |
 | `LITEAPI_KEY` | **server-only** | LiteAPI hotel rates for the planner. Without it the planner uses partner stays only. |
-| `LITEAPI_WHITELABEL_URL` | **server-only** | Optional. LiteAPI white-label site; hotels then get a "Book ↗" link. Bare origin or a template with `{hotelId}` `{checkin}` `{checkout}` `{adults}`. |
+| `LITEAPI_WHITELABEL_URL` | **server-only** | Optional. Your LiteAPI white-label site, e.g. `https://book.hightunis.com`; hotels then get a "Book ↗" link. See "Hotel Book links" below. |
 | `VIATOR_API_KEY` | **server-only** | Optional. Viator Partner API for experiences. Without it no experiences are suggested. |
 | `RESEND_API_KEY` | **server-only** | Optional. Emails plan requests. Without it requests are still saved in `/admin/inquiries`. |
 | `RESEND_FROM` | **server-only** | Optional. Sender address on a domain verified in Resend (default `HighTunis Planner <planner@hightunis.com>`). |
@@ -41,14 +41,27 @@ Create `.env.local` (and set the same values in Vercel → Project → Settings 
 
 3. For the AI trip planner, run `supabase-phase8-ai-planner.sql` (rollback: `supabase-phase8-ai-planner-ROLLBACK.sql`). It adds `destinations`, `partner_stays`, `transfer_prices` (seeded with **placeholder** prices to replace), `planner_sessions` and `planner_messages`, all service-role only, plus `plan` and `planner_session_id` columns on `inquiries`.
 4. Then run `supabase-phase8b-planner-fixes.sql`: it narrows the Sahara search area to Douz and Ksar Ghilane (one `UPDATE`, nothing else).
+5. Then run `supabase-phase8c-transfer-routes.sql`: it adds the 10 missing transfer routes, so all 21 pairs of destinations are covered. Safe to re-run; it never overwrites a price you have set.
 
 ## AI trip planner
 
 - The homepage hero reveals a search bar; it and the mobile bottom bar open a slide-over planner. The browser talks only to `/api/planner` (NDJSON stream) and `/api/planner/enquiry`.
 - Claude (`claude-sonnet-5-5`) plans with four tools: partner stays, LiteAPI hotel rates, Viator experiences and transfer prices. Every price in the final plan is re-derived on the server from what those tools returned, so the model cannot invent one.
 - "Request this plan" saves the plan as an inquiry (type "AI trip plan") in `/admin/inquiries` and emails `ENQUIRY_EMAIL`. Nothing is paid on the site: partner items link out, HighTunis items are confirmed by hand.
-- Add partner stays and real transfer prices in Supabase (`partner_stays`, `transfer_prices`; set `is_placeholder = false` once a price is real). Set `destinations.viator_destination_id` once Viator access is approved.
+- Add partner stays in Supabase (`partner_stays`). Set `destinations.viator_destination_id` once Viator access is approved.
+- Transfer prices: a `transfer_prices` row with `is_placeholder = true` shows to guests as "Price on request" and is left out of the plan total. When you decide a price, set `price_eur` and `is_placeholder = false` (example in `supabase-phase8c-transfer-routes.sql`); it then shows and counts.
 - Try LiteAPI from the command line: `node --env-file=.env.local scripts/try-search-hotels.ts`.
+
+### Hotel "Book" links (`LITEAPI_WHITELABEL_URL`)
+
+Without it, hotels in a plan say "Arranged by HighTunis" and come through the inquiry. With it, each hotel gets a "Book ↗" link to its page on your LiteAPI (Nuitee) white-label booking site, with the dates and rooms filled in; the guest pays LiteAPI there.
+
+1. Every LiteAPI account comes with a white-label site. Sign in to the white-label back office (`https://partners.wlbl.cloud/`, also reachable from the LiteAPI dashboard) and open its configuration: set the company name, logo and colours, and the support contact if you want guests to reach HighTunis first.
+2. Set the **markup** to 15%, the same margin the planner asks LiteAPI for, so the price on the booking page matches the plan.
+3. Pick the address: either the free subdomain (**Settings → Domains → Use Nuitee's domain**, e.g. `https://hightunis.nuitee.link`), or your own subdomain such as `book.hightunis.com` (**Use Custom Domain**, then add the CNAME records it shows at your DNS provider and click **Verify**; it can take 15 minutes to 48 hours, and HTTPS is set up automatically).
+4. In Vercel → Settings → Environment Variables, set `LITEAPI_WHITELABEL_URL` to that address with `https://` and nothing after it, e.g. `https://book.hightunis.com`. Redeploy.
+
+The planner builds each link as `{site}/hotels/{hotelId}?checkin=…&checkout=…&occupancies=…&currency=EUR`, following Nuitee's "Deeplinking to Whitelabel" guide (`occupancies` is base64 of the rooms, e.g. `[{"adults":2,"children":[]}]`). Plans made before you set the variable keep their old cards; new plans get the links.
 
 ## Admin panel
 

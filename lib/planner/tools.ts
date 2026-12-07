@@ -271,7 +271,11 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
           content: payload({
             source: "hightunis_transfers",
             results,
-            note: quote ? undefined : "No set price for this route; HighTunis will quote it. Mention it in the notes.",
+            note: !quote
+              ? "No set price for this route; HighTunis will quote it. Mention it in the notes."
+              : quote.totalEur === null
+                ? "totalEur is null: the price is on request. Include the transfer by its ref; the guest sees \"price on request\" and HighTunis quotes it. Never state or estimate a price for it."
+                : undefined,
           }),
           isError: false,
           label,

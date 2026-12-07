@@ -84,8 +84,9 @@ export function quoteTransfer(
     vehicle: best.r.vehicle,
     vehicles: best.vehicles,
     guests,
-    totalEur: roundEur(best.total),
+    // A placeholder row's price is not decided yet: it only picks the
+    // vehicle mix above and is never shown. null means "price on request".
+    totalEur: best.r.is_placeholder ? null : roundEur(best.total),
     durationMinutes: best.r.duration_minutes,
-    placeholderPrice: best.r.is_placeholder,
   };
 }
