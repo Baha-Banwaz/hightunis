@@ -411,7 +411,7 @@ export default function PlannerPanel({
           aria-haspopup="dialog"
           className="relative w-16 h-16 rounded-full bg-black flex items-center justify-center shadow-[0_14px_36px_-10px_rgba(0,0,0,0.55)] hover:scale-105 active:scale-95 transition-transform focus-visible:!rounded-full"
         >
-          <AiOrb size={42} busy={busy} />
+          <AiOrb size={56} busy={busy} />
           {unseen && <span aria-hidden="true" className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-[#ff5fa2] ring-2 ring-white" />}
         </button>
       </div>
