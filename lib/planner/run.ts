@@ -13,7 +13,8 @@ export const PLANNER_MODEL = "claude-sonnet-5-5";
 /** Guardrails for one guest turn. */
 export const LIMITS = {
   maxRounds: 6,
-  maxToolCalls: 12,
+  /** Searches per turn; submit_plan is never counted. A three-stop trip needs about 11. */
+  maxToolCalls: 16,
   maxOutputTokens: 16000,
   /** Whole turn, under the route's maxDuration of 60s. */
   deadlineMs: 50_000,
@@ -172,7 +173,8 @@ async function runTurn(input: RunTurnInput, usage: TurnUsage): Promise<void> {
         if (truncated) {
           return { content: JSON.stringify({ error: "Your tool input was cut off. Call it again with a shorter input." }), isError: true, label };
         }
-        if (++toolCalls > LIMITS.maxToolCalls) {
+        const isPlan = use.name === "submit_plan";
+        if (!isPlan && ++toolCalls > LIMITS.maxToolCalls) {
           return {
             content: JSON.stringify({ error: "Search limit for this turn reached. Submit the best plan you can with the results you have." }),
             isError: true,
@@ -181,7 +183,14 @@ async function runTurn(input: RunTurnInput, usage: TurnUsage): Promise<void> {
         }
         send({ type: "tool", name: use.name, label, status: "running" });
         const outcome = await executeTool(use.name, use.input, { ledger, today, env });
-        send({ type: "tool", name: use.name, label, status: outcome.isError ? "failed" : "done" });
+        if (outcome.inputError) {
+          // The model's own slip, fixed on the next round: not a search the
+          // guest needs to see, and not one that counts.
+          if (!isPlan) toolCalls--;
+          send({ type: "tool", name: use.name, label, status: "skipped" });
+        } else {
+          send({ type: "tool", name: use.name, label, status: outcome.isError ? "failed" : "done" });
+        }
         return outcome;
       }),
     );

@@ -265,3 +265,85 @@ test("usageLine prices a turn at Sonnet 5.5 rates", async () => {
     "[planner] turn usage: 2 rounds, in 3.0k (cache read 20.0k, write 10.0k), out 2.0k, ≈ $0.053",
   );
 });
+
+test("the model's own slips are dropped and refunded, and submit_plan is never blocked by the search limit", async (t) => {
+  const realFetch = globalThis.fetch;
+  const rounds: any[] = [];
+  const experiences = Array.from({ length: 17 }, (_, i) => ({
+    type: "tool_use",
+    id: `toolu_x${i}`,
+    name: "search_experiences",
+    input: { destination: "djerba", interests: [`interest ${i}`] },
+  }));
+  globalThis.fetch = (async (input: any, init: any) => {
+    const url = typeof input === "string" ? input : (input.url ?? String(input));
+    if (url.includes("api.anthropic.com")) {
+      rounds.push(JSON.parse(init.body));
+      if (rounds.length === 1)
+        return message(
+          [
+            // "February" read as a February that has passed.
+            { type: "tool_use", id: "toolu_past", name: "search_hotels", input: { destination: "djerba", checkin: "2020-02-05", checkout: "2020-02-08", adults: 2 } },
+            ...experiences.slice(0, 15),
+          ],
+          "tool_use",
+        );
+      // The retry round: the slip was refunded, so one more search fits.
+      if (rounds.length === 2) return message(experiences.slice(15), "tool_use");
+      return message(
+        [
+          {
+            type: "tool_use",
+            id: "toolu_plan",
+            name: "submit_plan",
+            input: {
+              intro: "Three days on Djerba.",
+              checkin: CHECKIN,
+              checkout: CHECKOUT,
+              adults: 2,
+              days: [{ date: CHECKIN, title: "Arrive", location: "Djerba", activities: [] }],
+            },
+          },
+        ],
+        "tool_use",
+      );
+    }
+    if (url.includes("supabase"))
+      return new Response(JSON.stringify({ message: "down" }), { status: 503, headers: { "content-type": "application/json" } });
+    throw new TypeError("unexpected fetch " + url);
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "info", () => {});
+
+  const events: PlannerEvent[] = [];
+  await runPlannerTurn({
+    sessionId: "11111111-2222-4333-8444-555555555555",
+    history: [],
+    guestMessage: "3 nights in Djerba in February",
+    destinations: DESTINATION_SEED,
+    send: (e) => events.push(e),
+    signal: new AbortController().signal,
+    append: async () => {},
+    env: { ANTHROPIC_API_KEY: "sk-test" },
+  });
+
+  const tools = events.filter((e): e is Extract<PlannerEvent, { type: "tool" }> => e.type === "tool");
+  const past = tools.filter((e) => e.name === "search_hotels");
+  assert.deepEqual(
+    past.map((e) => e.status),
+    ["running", "skipped"],
+    "the past-dated search is withdrawn from the panel",
+  );
+  // 15 + 1 searches fit once the slip is refunded; the 17th is refused before it runs.
+  assert.equal(tools.filter((e) => e.name === "search_experiences" && e.status === "done").length, 16);
+  const pastResult = JSON.parse(rounds[1].messages.at(-1).content.find((r: any) => r.tool_use_id === "toolu_past").content);
+  assert.match(pastResult.error, /use 20\d\d-02-05/, "the model is told which date to use");
+  const retry = rounds[2].messages.at(-1).content;
+  assert.ok(!retry.find((r: any) => r.tool_use_id === "toolu_x15").is_error);
+  assert.match(JSON.parse(retry.find((r: any) => r.tool_use_id === "toolu_x16").content).error, /limit/);
+  assert.ok(events.some((e) => e.type === "plan"), "submit_plan runs although the search limit was reached");
+  assert.ok(!events.some((e) => e.type === "error"));
+});

@@ -93,7 +93,10 @@ export function usePlannerChat() {
               updateLast((m) => {
                 const tools = [...m.tools];
                 const i = tools.findIndex((t) => t.label === event.label && t.status === "running");
-                if (event.status === "running" || i === -1) tools.push({ label: event.label, status: event.status });
+                if (event.status === "skipped") {
+                  // The model's own slip, already being corrected: drop the step.
+                  if (i !== -1) tools.splice(i, 1);
+                } else if (event.status === "running" || i === -1) tools.push({ label: event.label, status: event.status });
                 else tools[i] = { label: event.label, status: event.status };
                 return { tools };
               });

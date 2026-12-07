@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ArrowUp, Check, Square, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Square, X } from "lucide-react";
 import { usePlannerChat, type ChatMessage } from "./usePlannerChat";
 import PlanView from "./PlanView";
 import EnquiryForm from "./EnquiryForm";
@@ -96,16 +96,20 @@ export default function PlannerPanel({
     requestAnimationFrame(() => requestAnimationFrame(() => orbRef.current?.focus({ preventScroll: true })));
   }, [signature, onClose]);
 
+  // The box empties the moment the message goes, not when the reply ends
+  // (send resolves only once the whole reply has streamed). While a reply is
+  // still coming, Enter does nothing and the text stays.
   const submit = useCallback(
-    async (text: string) => {
-      const started = await send(text);
-      if (started) {
-        setDraft("");
-        setEnquiryOpen(false);
-        stickToBottom.current = true;
-      }
+    (text: string) => {
+      if (!text.trim() || busy) return;
+      setDraft("");
+      setEnquiryOpen(false);
+      stickToBottom.current = true;
+      void send(text).then((started) => {
+        if (!started) setDraft((current) => current || text);
+      });
     },
-    [send],
+    [busy, send],
   );
 
   // A prefill from the hero bar or a chip: sent once, as the guest's message.
@@ -118,7 +122,7 @@ export default function PlannerPanel({
       return;
     }
     const text = request.text;
-    queueMicrotask(() => void submit(text));
+    queueMicrotask(() => submit(text));
   }, [isOpen, request, busy, submit]);
 
   // Open: lock the page behind, move focus in. Close: release.
@@ -279,7 +283,7 @@ export default function PlannerPanel({
         >
           <div className="mx-auto w-full max-w-[1120px] min-h-full px-5 md:px-8 py-6 flex flex-col">
             {messages.length === 0 ? (
-              <EmptyState onPick={(t) => void submit(t)} />
+              <EmptyState onPick={(t) => submit(t)} />
             ) : (
               <div className="flex flex-col gap-7">
                 {messages.map((m) =>
@@ -329,7 +333,7 @@ export default function PlannerPanel({
             {latestPlan && !busy && (
               <div className="flex gap-2 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Refine the plan">
                 {PLANNER_REFINEMENTS.map((r) => (
-                  <button key={r} type="button" onClick={() => void submit(r)} className={`${chip} whitespace-nowrap shrink-0`}>
+                  <button key={r} type="button" onClick={() => submit(r)} className={`${chip} whitespace-nowrap shrink-0`}>
                     {r}
                   </button>
                 ))}
@@ -338,7 +342,7 @@ export default function PlannerPanel({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void submit(draft);
+                submit(draft);
               }}
               className="flex items-end gap-2 rounded-[28px] border border-black/10 bg-white pl-2.5 pr-2 py-2 shadow-[0_12px_40px_-14px_rgba(0,0,0,0.28)] transition-colors has-[textarea:focus-visible]:border-black"
             >
@@ -356,7 +360,7 @@ export default function PlannerPanel({
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    void submit(draft);
+                    submit(draft);
                   }
                 }}
                 placeholder={latestPlan ? "Refine: “cheaper”, “one more night in Tozeur”…" : prompt}
@@ -465,32 +469,107 @@ function Thinking({ running, writing }: { running: string | undefined; writing: 
   );
 }
 
-function Steps({ tools, done }: { tools: Extract<ChatMessage, { role: "concierge" }>["tools"]; done: boolean }) {
+type Tool = Extract<ChatMessage, { role: "concierge" }>["tools"][number];
+
+function StepIcon({ status }: { status: Tool["status"] }) {
+  if (status === "done") return <Check size={14} strokeWidth={2.5} className="text-[#1f4fd1] shrink-0" aria-hidden="true" />;
   return (
-    <ul className={`mb-3 flex flex-col gap-1.5 ${done ? "" : "pl-[48px]"}`}>
+    <span aria-hidden="true" className="w-3.5 flex justify-center shrink-0">
+      {status === "running" ? (
+        <span className="w-2 h-2 rounded-full bg-[#1f4fd1] animate-pulse" />
+      ) : (
+        <span className="w-2 h-[1.5px] rounded-full bg-black/30" />
+      )}
+    </span>
+  );
+}
+
+function StepList({ tools }: { tools: Tool[] }) {
+  return (
+    <ul className="flex flex-col gap-1.5">
       {tools.map((t, i) => (
-        <li
-          key={`${t.label}-${i}`}
-          className={`ai-step-in flex items-center gap-2 text-[13px] ${t.status === "failed" ? "text-black/40" : "text-black/65"}`}
-        >
-          {t.status === "done" ? (
-            <Check size={14} strokeWidth={2.5} className="text-[#1f4fd1] shrink-0" aria-hidden="true" />
-          ) : t.status === "running" ? (
-            <span aria-hidden="true" className="w-3.5 flex justify-center shrink-0">
-              <span className="w-2 h-2 rounded-full bg-[#1f4fd1] animate-pulse" />
-            </span>
-          ) : (
-            <span aria-hidden="true" className="w-3.5 flex justify-center shrink-0">
-              <span className="w-2 h-2 rounded-full border border-black/40" />
-            </span>
-          )}
-          <span>
-            {t.label}
-            {t.status === "running" ? "…" : t.status === "failed" ? " (unavailable, carrying on without it)" : ""}
-          </span>
+        <li key={`${t.label}-${i}`} className={`ai-step-in flex items-center gap-2 text-[13px] ${t.status === "failed" ? "text-black/35" : "text-black/60"}`}>
+          <StepIcon status={t.status} />
+          <span>{t.label}</span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** How many finished steps show under the status line while it works. */
+const RECENT_STEPS = 3;
+
+/**
+ * What the concierge looked at. While it works: the last few finished
+ * steps under the status line. Once done: one line that opens into the list.
+ * A source that did not answer is simply muted; the reply already says when
+ * HighTunis will arrange that part.
+ */
+function Steps({ tools, done }: { tools: Tool[]; done: boolean }) {
+  const finished = tools.filter((t) => t.status !== "running");
+  if (finished.length === 0) return null;
+  if (!done) {
+    const hidden = finished.length - RECENT_STEPS;
+    return (
+      <div className="mb-3 pl-[48px] flex flex-col gap-1.5">
+        {hidden > 0 && <p className="text-[12px] text-black/40">+{hidden} more</p>}
+        <StepList tools={finished.slice(-RECENT_STEPS)} />
+      </div>
+    );
+  }
+  return (
+    <details className="group mb-3">
+      <summary className="inline-flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded-full text-[13px] text-black/55 hover:text-black transition-colors focus-visible:!rounded-full">
+        <Check size={14} strokeWidth={2.5} className="text-[#1f4fd1]" aria-hidden="true" />
+        Checked {finished.length} source{finished.length === 1 ? "" : "s"}
+        <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="mt-2 pl-1">
+        <StepList tools={finished} />
+      </div>
+    </details>
+  );
+}
+
+/**
+ * The reply as paragraphs, with lines that start with "- " shown as a list:
+ * the model writes plain text, and sometimes a short list of stops.
+ */
+function ReplyText({ text }: { text: string }) {
+  const bullet = /^\s*[-•]\s+/;
+  return (
+    <div className="text-[16px] leading-relaxed flex flex-col gap-3">
+      {plain(text)
+        .split(/\n{2,}/)
+        .filter((block) => block.trim())
+        .flatMap((block, b) => {
+          // Consecutive bullet lines become one list; other lines stay a paragraph.
+          const groups: { list: boolean; lines: string[] }[] = [];
+          for (const line of block.split("\n")) {
+            const list = bullet.test(line);
+            const last = groups[groups.length - 1];
+            if (last && last.list === list) last.lines.push(line);
+            else groups.push({ list, lines: [line] });
+          }
+          return groups.map((g, i) =>
+            g.list ? (
+              <ul key={`${b}-${i}`} className="flex flex-col gap-1.5">
+                {g.lines.map((line, j) => (
+                  <li key={j} className="flex gap-2.5">
+                    <span aria-hidden="true" className="mt-[11px] w-1.5 h-1.5 rounded-full bg-[#1f4fd1] shrink-0" />
+                    <span>{line.replace(bullet, "")}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p key={`${b}-${i}`} className="whitespace-pre-wrap">
+                {g.lines.join("\n")}
+              </p>
+            ),
+          );
+        })}
+    </div>
   );
 }
 
@@ -524,13 +603,10 @@ function ConciergeMessage({
           <Thinking running={running} writing={!!text} />
         )}
 
-        {/* While working, the running step is the shimmer line; the list
-            keeps what is finished. */}
-        {(done ? tools : tools.filter((t) => t.status !== "running")).length > 0 && (
-          <Steps tools={done ? tools : tools.filter((t) => t.status !== "running")} done={done} />
-        )}
+        {/* While working, the running step is the shimmer line. */}
+        <Steps tools={tools} done={done} />
 
-        {text && <div className="text-[16px] leading-relaxed whitespace-pre-wrap">{plain(text)}</div>}
+        {text && <ReplyText text={text} />}
       </div>
 
       {plan && onRequest && (

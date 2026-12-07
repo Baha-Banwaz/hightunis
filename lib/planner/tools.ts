@@ -149,10 +149,23 @@ export type ToolOutcome = {
   /** Short status line for the panel, e.g. "Searching hotels in Djerba". */
   label: string;
   plan?: Plan;
+  /**
+   * The model's own mistake (invalid input, unknown destination, dates in
+   * the past), caught before any source was asked. It is told what to fix;
+   * the guest is not shown it, and it does not use up the search budget.
+   */
+  inputError?: boolean;
 };
 
 const payload = (p: ToolPayload) => JSON.stringify(p);
 const failure = (label: string, message: string): ToolOutcome => ({
+  content: JSON.stringify({ error: message }),
+  isError: true,
+  label,
+  inputError: true,
+});
+/** A source that could not answer: shown to the guest as a step that did not work. */
+const unavailable = (label: string, message: string): ToolOutcome => ({
   content: JSON.stringify({ error: message }),
   isError: true,
   label,
@@ -218,7 +231,7 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         if (!dest) return unknownDestination(p.destination);
         const dateError = checkStayDates(p.checkin, p.checkout, ctx.today);
         if (dateError) return failure(label, dateError);
-        if (!ctx.env.LITEAPI_KEY) return failure(label, "Hotel search is not available right now. Plan with partner stays, or say hotels will be proposed by HighTunis.");
+        if (!ctx.env.LITEAPI_KEY) return unavailable(label, "Hotel search is not available right now. Plan with partner stays, or say hotels will be proposed by HighTunis.");
         const results = await searchHotels(
           {
             destination: dest,
@@ -324,6 +337,6 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
       : err instanceof SupplierError
         ? "This source is unavailable right now. Continue without it and mention that HighTunis will complete this part."
         : "This search failed. Continue without it and mention that HighTunis will complete this part.";
-    return failure(label, message);
+    return unavailable(label, message);
   }
 }

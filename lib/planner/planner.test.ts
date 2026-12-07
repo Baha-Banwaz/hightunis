@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkStayDates, haversineMeters, nightsBetween } from "./geo.ts";
+import { checkStayDates, haversineMeters, nextOccurrence, nightsBetween } from "./geo.ts";
 import { TtlCache, stableKey } from "./ttl-cache.ts";
 import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, hotelRef, parseMarginPercent, parseRatesResponse, type HotelSearchParams } from "./liteapi.ts";
 import { DESTINATION_SEED, findDestination } from "./destinations-seed.ts";
@@ -23,6 +23,11 @@ test("nightsBetween and checkStayDates", () => {
   assert.equal(nightsBetween("2027-02-01", "2027-02-05"), 4);
   assert.equal(checkStayDates("2027-02-01", "2027-02-05", "2027-01-01"), null);
   assert.match(checkStayDates("2026-01-01", "2026-01-03", "2027-01-01")!, /past/);
+  // "1 June" read as this year after June has passed: the error names next year's date.
+  assert.match(checkStayDates("2026-06-01", "2026-06-08", "2026-12-07")!, /use 2027-06-01/);
+  assert.equal(nextOccurrence("2026-06-01", "2026-12-07"), "2027-06-01");
+  assert.equal(nextOccurrence("2026-12-20", "2026-12-07"), "2026-12-20");
+  assert.equal(nextOccurrence("2024-02-29", "2026-12-07"), "2028-02-29", "leap day: the next year that has one");
   assert.match(checkStayDates("2027-02-05", "2027-02-05", "2027-01-01")!, /after/);
   assert.match(checkStayDates("2027-02-01", "2027-04-01", "2027-01-01")!, /at most/);
   assert.match(checkStayDates("2027-02-31x", "2027-03-01", "2027-01-01")!, /real dates/);

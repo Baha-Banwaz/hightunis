@@ -101,7 +101,8 @@ export type Plan = {
 export type PlannerEvent =
   | { type: "session"; sessionId: string }
   | { type: "text"; delta: string }
-  | { type: "tool"; name: string; label: string; status: "running" | "done" | "failed" }
+  /** "skipped": the call was the model's own mistake; the panel drops the step. */
+  | { type: "tool"; name: string; label: string; status: "running" | "done" | "failed" | "skipped" }
   | { type: "plan"; plan: Plan }
   | { type: "error"; message: string; retryable: boolean }
   | { type: "done" };

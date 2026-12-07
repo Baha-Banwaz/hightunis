@@ -14,12 +14,16 @@ import { useReducedMotion } from "framer-motion";
  *   ffmpeg -i source.mp4 -filter_complex "$F" -map "[v]" -an -c:v libvpx-vp9 -b:v 0 -crf 36 -row-mt 1 orb.webm
  *   ffmpeg -i source.mp4 -filter_complex "$F" -map "[v]" -an -c:v libx264 -preset slow -crf 26 -movflags +faststart orb.mp4
  *   ffmpeg -i orb.mp4 -frames:v 1 -c:v libwebp -quality 85 orb.webp
+ *   ffmpeg -ss 4.75 -i orb.mp4 -frames:v 1 -c:v libwebp -quality 85 orb-still.webp
  *
  * (offset = source length 8.32s - 2 x 0.6s.)
  */
 const WEBM = "/planner/orb.webm";
 const MP4 = "/planner/orb.mp4";
-const STILL = "/planner/orb.webp";
+/** The first frame: the video's poster, so playback starts without a jump. */
+const POSTER = "/planner/orb.webp";
+/** The brightest frame (4.75s in): the still for tiny orbs and Reduce Motion. */
+const STILL = "/planner/orb-still.webp";
 
 /** Below this size the turning is too small to see: a still image is used. */
 const STILL_BELOW = 24;
@@ -65,7 +69,7 @@ export default function AiOrb({ size, busy = false, className = "" }: { size?: n
         // eslint-disable-next-line @next/next/no-img-element
         <img src={STILL} alt="" decoding="async" />
       ) : (
-        <video ref={videoRef} autoPlay muted loop playsInline preload="auto" poster={STILL} disablePictureInPicture tabIndex={-1}>
+        <video ref={videoRef} autoPlay muted loop playsInline preload="auto" poster={POSTER} disablePictureInPicture tabIndex={-1}>
           <source src={WEBM} type="video/webm" />
           <source src={MP4} type="video/mp4" />
         </video>

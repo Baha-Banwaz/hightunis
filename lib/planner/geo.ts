@@ -25,11 +25,32 @@ export function roundEur(value: number): number {
 
 export const MAX_NIGHTS = 30;
 
+/**
+ * The first date on or after today with the same month and day: what a guest
+ * means by "1 June" with no year. Null when there is none to suggest (29
+ * February in a common year, or a malformed date).
+ */
+export function nextOccurrence(date: string, today: string): string | null {
+  const monthDay = date.slice(4);
+  for (let year = Number(today.slice(0, 4)); year <= Number(today.slice(0, 4)) + 4; year++) {
+    const candidate = `${year}${monthDay}`;
+    const parsed = Date.parse(`${candidate}T00:00:00Z`);
+    if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== candidate) continue;
+    if (candidate >= today) return candidate;
+  }
+  return null;
+}
+
 /** Checks a stay's dates; returns an error for the model, or null. */
 export function checkStayDates(checkin: string, checkout: string, today: string): string | null {
   const nights = nightsBetween(checkin, checkout);
   if (!Number.isFinite(nights)) return "Dates must be real dates in YYYY-MM-DD.";
-  if (checkin < today) return `Check-in ${checkin} is in the past (today is ${today}).`;
+  if (checkin < today) {
+    const next = nextOccurrence(checkin, today);
+    return next
+      ? `Check-in ${checkin} is in the past (today is ${today}). A date the guest gave without a year means its next occurrence: use ${next}, and move check-out by the same number of years.`
+      : `Check-in ${checkin} is in the past (today is ${today}).`;
+  }
   if (nights < 1) return "Check-out must be after check-in.";
   if (nights > MAX_NIGHTS) return `A single stay can be at most ${MAX_NIGHTS} nights; split it.`;
   return null;
