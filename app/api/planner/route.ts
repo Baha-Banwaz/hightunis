@@ -121,6 +121,7 @@ export async function POST(req: Request) {
             ANTHROPIC_API_KEY: apiKey,
             LITEAPI_KEY: process.env.LITEAPI_KEY,
             LITEAPI_WHITELABEL_URL: process.env.LITEAPI_WHITELABEL_URL,
+            LITEAPI_MARGIN_PERCENT: process.env.LITEAPI_MARGIN_PERCENT,
             VIATOR_API_KEY: process.env.VIATOR_API_KEY,
           },
         });

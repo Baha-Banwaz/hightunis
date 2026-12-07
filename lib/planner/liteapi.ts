@@ -43,10 +43,25 @@ export type HotelSearchOptions = {
    * placeholders, or a bare origin, to which /hotels/{hotelId}?... is added.
    */
   bookingUrlTemplate?: string;
+  /**
+   * Extra margin, in percent, asked of LiteAPI on top of its rates. Left out
+   * by default, so LiteAPI applies the account's own default: the same prices
+   * the white-label storefront shows, so the plan matches the Book page.
+   */
+  marginPercent?: number;
   fetchImpl?: typeof fetch;
 };
 
-export const MARGIN_PERCENT = 15;
+/**
+ * LITEAPI_MARGIN_PERCENT as a number from 0 to 100, or undefined when it is
+ * unset or not a valid number (then LiteAPI's account default applies).
+ */
+export function parseMarginPercent(raw: string | undefined): number | undefined {
+  const text = raw?.trim();
+  if (!text) return undefined;
+  const n = Number(text);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : undefined;
+}
 const TOP_N = 5;
 
 /** One room per two adults; children shared out across the rooms. */
@@ -60,7 +75,7 @@ export function buildOccupancies(adults: number, childrenAges: number[]) {
   return occupancies;
 }
 
-export function buildRatesBody(p: HotelSearchParams) {
+export function buildRatesBody(p: HotelSearchParams, marginPercent?: number) {
   const body: Record<string, unknown> = {
     checkin: p.checkin,
     checkout: p.checkout,
@@ -70,12 +85,12 @@ export function buildRatesBody(p: HotelSearchParams) {
     latitude: p.destination.lat,
     longitude: p.destination.lng,
     radius: p.destination.radius_m,
-    margin: MARGIN_PERCENT,
     maxRatesPerHotel: 1,
     includeHotelData: true,
     // Seconds LiteAPI waits for its suppliers, kept under our own timeout.
     timeout: 6,
   };
+  if (marginPercent !== undefined) body.margin = marginPercent;
   if (p.style === "guesthouse_dar_villa") body.hotelTypeIds = CHARACTER_HOTEL_TYPE_IDS;
   const wishes = p.wishes?.trim();
   if (wishes) body.aiSearch = wishes.slice(0, 200);
@@ -158,7 +173,7 @@ type Candidate = HotelItem & { luxury: boolean };
  *   - hotels with no hotel data are dropped (nothing to show a guest);
  *   - hotels outside the destination radius are dropped (haversine), when
  *     the hotel data carries coordinates;
- *   - the price shown is never below LiteAPI's suggestedSellingPrice;
+ *   - the price shown is the retail rate, as on the white-label storefront;
  *   - refundable (RFN) rates rank first, then rating >= 8.5 or 5 stars,
  *     then rating.
  */
@@ -218,13 +233,6 @@ export function parseRatesResponse(json: unknown, p: HotelSearchParams, bookingU
       }, 0) : null);
     if (retail === null || retail <= 0) continue;
 
-    const ssp =
-      amountOf(roomType.suggestedSellingPrice) ??
-      (rates.length ? rates.reduce<number | null>((sum, r) => {
-        const a = amountOf(obj(r.retailRate)?.suggestedSellingPrice);
-        return sum === null || a === null ? null : sum + a;
-      }, 0) : null);
-
     let payLocally = 0;
     for (const r of rates) {
       for (const tax of arr(obj(r.retailRate)?.taxesAndFees)) {
@@ -258,9 +266,10 @@ export function parseRatesResponse(json: unknown, p: HotelSearchParams, bookingU
       checkin: p.checkin,
       checkout: p.checkout,
       nights,
-      // Never below the public price: undercutting it breaches LiteAPI's
-      // rate parity terms and leaves money on the table.
-      totalEur: roundEur(Math.max(retail, ssp ?? 0)),
+      // The retail rate: what the guest pays on the white-label storefront,
+      // so the plan matches the Book page. LiteAPI's suggestedSellingPrice
+      // (the hotel's public price) is often higher and is not used.
+      totalEur: roundEur(retail),
       payLocallyEur: roundEur(payLocally),
       photo: photo && /^https:\/\//i.test(photo) ? photo : null,
       distanceKm,
@@ -298,7 +307,7 @@ export class SupplierError extends Error {
 }
 
 export async function searchHotels(p: HotelSearchParams, opts: HotelSearchOptions): Promise<HotelItem[]> {
-  const body = buildRatesBody(p);
+  const body = buildRatesBody(p, opts.marginPercent);
   const key = stableKey({ body, booking: opts.bookingUrlTemplate ?? null });
   const hit = cache.get(key);
   if (hit) return hit;

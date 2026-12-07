@@ -36,6 +36,7 @@ export type RunTurnInput = {
     ANTHROPIC_API_KEY: string;
     LITEAPI_KEY?: string;
     LITEAPI_WHITELABEL_URL?: string;
+    LITEAPI_MARGIN_PERCENT?: string;
     VIATOR_API_KEY?: string;
   };
 };

@@ -10,7 +10,7 @@ import type { Destination, Plan } from "./types.ts";
 import type { Ledger, LedgerItem, ToolPayload } from "./ledger.ts";
 import { findDestination } from "./destinations-seed.ts";
 import { checkStayDates } from "./geo.ts";
-import { searchHotels, SupplierError } from "./liteapi.ts";
+import { parseMarginPercent, searchHotels, SupplierError } from "./liteapi.ts";
 import { experienceProviderFromEnv } from "./experiences.ts";
 import { loadDestinations, quoteTransferBetween, searchPartnerStays } from "./data.ts";
 import { planDraftSchema, repricePlan, SUBMIT_PLAN_INPUT_SCHEMA } from "./plan.ts";
@@ -137,6 +137,7 @@ export type ToolContext = {
   env: {
     LITEAPI_KEY?: string;
     LITEAPI_WHITELABEL_URL?: string;
+    LITEAPI_MARGIN_PERCENT?: string;
     VIATOR_API_KEY?: string;
   };
 };
@@ -228,7 +229,12 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
             style: p.style,
             wishes: p.wishes,
           },
-          { apiKey: ctx.env.LITEAPI_KEY, bookingUrlTemplate: ctx.env.LITEAPI_WHITELABEL_URL, timeoutMs: 8000 },
+          {
+            apiKey: ctx.env.LITEAPI_KEY,
+            bookingUrlTemplate: ctx.env.LITEAPI_WHITELABEL_URL,
+            marginPercent: parseMarginPercent(ctx.env.LITEAPI_MARGIN_PERCENT),
+            timeoutMs: 8000,
+          },
         );
         remember(ctx.ledger, results);
         return {

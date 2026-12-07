@@ -8,7 +8,7 @@
 // parser's field mapping in lib/planner/liteapi.ts can be checked against a
 // real response. Reads nothing from Supabase and writes nothing anywhere.
 
-import { searchHotels, buildRatesBody, type HotelSearchParams } from "../lib/planner/liteapi.ts";
+import { searchHotels, buildRatesBody, parseMarginPercent, type HotelSearchParams } from "../lib/planner/liteapi.ts";
 import { DESTINATION_SEED, findDestination } from "../lib/planner/destinations-seed.ts";
 
 const apiKey = process.env.LITEAPI_KEY?.trim();
@@ -43,7 +43,7 @@ for (const slug of ["djerba", "mahdia", "sahara"]) {
   };
 
   console.log(`\n=== ${destination.name}: ${checkin} to ${checkout}, 2 adults ===`);
-  console.log("Request body:", JSON.stringify(buildRatesBody(params)));
+  console.log("Request body:", JSON.stringify(buildRatesBody(params, parseMarginPercent(process.env.LITEAPI_MARGIN_PERCENT))));
 
   // Wrap fetch so the raw response can be inspected as well as parsed.
   let raw: unknown = null;
@@ -65,6 +65,7 @@ for (const slug of ["djerba", "mahdia", "sahara"]) {
       fetchImpl,
       timeoutMs: 20000,
       bookingUrlTemplate: process.env.LITEAPI_WHITELABEL_URL?.trim() || undefined,
+      marginPercent: parseMarginPercent(process.env.LITEAPI_MARGIN_PERCENT),
     });
     console.log(`${hotels.length} hotel(s) in ${Date.now() - started} ms`);
     for (const h of hotels) {

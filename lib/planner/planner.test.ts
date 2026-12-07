@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkStayDates, haversineMeters, nightsBetween } from "./geo.ts";
 import { TtlCache, stableKey } from "./ttl-cache.ts";
-import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, hotelRef, parseRatesResponse, type HotelSearchParams } from "./liteapi.ts";
+import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, hotelRef, parseMarginPercent, parseRatesResponse, type HotelSearchParams } from "./liteapi.ts";
 import { DESTINATION_SEED, findDestination } from "./destinations-seed.ts";
 import { ledgerFromMessages, type HotelItem, type Ledger, type LedgerItem } from "./ledger.ts";
 import { partnerStayItems, quoteTransfer } from "./pricing.ts";
@@ -48,13 +48,25 @@ const params: HotelSearchParams = {
   style: "any",
 };
 
+test("a margin is sent only when one is configured", () => {
+  assert.equal(buildRatesBody(params, 12).margin, 12);
+  assert.equal(buildRatesBody(params, 0).margin, 0);
+  assert.equal(parseMarginPercent(undefined), undefined);
+  assert.equal(parseMarginPercent(" "), undefined);
+  assert.equal(parseMarginPercent("15"), 15);
+  assert.equal(parseMarginPercent("0"), 0);
+  assert.equal(parseMarginPercent("ten"), undefined);
+  assert.equal(parseMarginPercent("-5"), undefined);
+});
+
 test("buildRatesBody searches by coordinates, never by city", () => {
   const body = buildRatesBody({ ...params, style: "guesthouse_dar_villa", wishes: "quiet, near the beach" });
   assert.equal(body.latitude, 33.82);
   assert.equal(body.longitude, 10.95);
   assert.equal(body.radius, 30000);
   assert.equal(body.cityName, undefined);
-  assert.equal(body.margin, 15);
+  // No margin by default: LiteAPI's account default, as on the storefront.
+  assert.equal("margin" in body, false);
   assert.equal(body.maxRatesPerHotel, 1);
   assert.equal(body.includeHotelData, true);
   assert.equal(body.currency, "EUR");
@@ -97,7 +109,7 @@ const hotelData = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-test("parseRatesResponse filters, floors at the SSP and ranks", () => {
+test("parseRatesResponse filters, prices at the retail rate and ranks", () => {
   const json = {
     data: [
       entry("cheap-nrfn", rate(300, { tag: "NRFN" })),
@@ -120,7 +132,7 @@ test("parseRatesResponse filters, floors at the SSP and ranks", () => {
     ["lux-rfn", "mid-rfn", "cheap-nrfn"],
   );
   const lux = hotels[0]!;
-  assert.equal(lux.totalEur, 1000, "never below the suggested selling price");
+  assert.equal(lux.totalEur, 900, "the retail rate, as on the storefront, not the higher SSP");
   assert.equal(lux.payLocallyEur, 12.5, "only taxes not included are paid locally");
   assert.equal(lux.refundable, true);
   assert.equal(lux.reviews, 812);

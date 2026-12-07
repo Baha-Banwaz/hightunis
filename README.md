@@ -26,6 +26,7 @@ Create `.env.local` (and set the same values in Vercel → Project → Settings 
 | `ANTHROPIC_API_KEY` | **server-only** | AI trip planner (`/api/planner`). Without it the planner reports it is unavailable. |
 | `LITEAPI_KEY` | **server-only** | LiteAPI hotel rates for the planner. Without it the planner uses partner stays only. |
 | `LITEAPI_WHITELABEL_URL` | **server-only** | Optional. Your LiteAPI white-label site, e.g. `https://book.hightunis.com`; hotels then get a "Book ↗" link. See "Hotel Book links" below. |
+| `LITEAPI_MARGIN_PERCENT` | **server-only** | Optional. Extra margin (%) on LiteAPI hotel rates. Empty = your account default, which matches the storefront. |
 | `VIATOR_API_KEY` | **server-only** | Optional. Viator Partner API for experiences. Without it no experiences are suggested. |
 | `RESEND_API_KEY` | **server-only** | Optional. Emails plan requests. Without it requests are still saved in `/admin/inquiries`. |
 | `RESEND_FROM` | **server-only** | Optional. Sender address on a domain verified in Resend (default `HighTunis Planner <planner@hightunis.com>`). |
@@ -57,7 +58,7 @@ Create `.env.local` (and set the same values in Vercel → Project → Settings 
 Without it, hotels in a plan say "Arranged by HighTunis" and come through the inquiry. With it, each hotel gets a "Book ↗" link to its page on your LiteAPI (Nuitee) white-label booking site, with the dates and rooms filled in; the guest pays LiteAPI there.
 
 1. Every LiteAPI account comes with a white-label site. Sign in to the white-label back office (`https://partners.wlbl.cloud/`, also reachable from the LiteAPI dashboard) and open its configuration: set the company name, logo and colours, and the support contact if you want guests to reach HighTunis first.
-2. Set the **markup** to 15%, the same margin the planner asks LiteAPI for, so the price on the booking page matches the plan.
+2. Prices: the planner asks LiteAPI for its rates with your account's default margin, the same prices the storefront shows, so a plan matches its Book page. If you later add a commission or markup on the storefront, set `LITEAPI_MARGIN_PERCENT` in Vercel to the same percentage so the plan keeps matching. The storefront's "Guest price markup" (for visitors who are not logged in) did not change the prices we saw in Sandbox; check again once you are live.
 3. Pick the address: either the free subdomain (**Settings → Domains → Use Nuitee's domain**, e.g. `https://hightunis.nuitee.link`), or your own subdomain such as `book.hightunis.com` (**Use Custom Domain**, then add the CNAME records it shows at your DNS provider and click **Verify**; it can take 15 minutes to 48 hours, and HTTPS is set up automatically).
 4. In Vercel → Settings → Environment Variables, set `LITEAPI_WHITELABEL_URL` to that address with `https://` and nothing after it, e.g. `https://book.hightunis.com`. Redeploy.
 

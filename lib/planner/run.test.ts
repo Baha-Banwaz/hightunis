@@ -240,10 +240,10 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
   assert.equal(text, "Let me look at Djerba for you.");
   const plan = (events.find((e) => e.type === "plan") as any).plan;
   assert.equal(plan.stays.length, 1, "invented ref dropped");
-  assert.equal(plan.stays[0].totalEur, 600, "priced from the ledger at the SSP");
+  assert.equal(plan.stays[0].totalEur, 540, "priced from the ledger at the retail rate");
   assert.equal(plan.stays[0].bookedBy, "partner_link");
   assert.ok(plan.stays[0].bookingUrl.startsWith("https://book.example.com/hotels/h1"));
-  assert.equal(plan.totals.totalEur, 600);
+  assert.equal(plan.totals.totalEur, 540);
   assert.equal(plan.totals.payLocallyEur, 9);
   assert.ok(!events.some((e) => e.type === "error"), "no error event");
 
