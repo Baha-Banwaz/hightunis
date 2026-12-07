@@ -1,0 +1,253 @@
+// One whole guest turn through runPlannerTurn, with the Anthropic API, LiteAPI
+// and Supabase all faked behind a patched global fetch. Checks the request
+// the model gets (model, effort, fallbacks, eager streaming, cache
+// breakpoints), that blocks go back unchanged, that a failed or rejected tool
+// does not stop the turn, and that the plan is priced from the tool results.
+//
+// Wire payloads are loose JSON here, so `any` is allowed in this file only.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { PlannerEvent } from "./types.ts";
+import { DESTINATION_SEED } from "./destinations-seed.ts";
+
+// supabase-admin builds its client at import time; give it a host that the
+// fake fetch below answers with 503.
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.invalid";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "test";
+const { runPlannerTurn } = await import("./run.ts");
+
+const CHECKIN = "2027-02-05",
+  CHECKOUT = "2027-02-08";
+const requests: any[] = [];
+const seenHeaders: Record<string, string>[] = [];
+
+const sse = (events: any[]) =>
+  new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), {
+    status: 200,
+    headers: { "content-type": "text/event-stream", "request-id": "req_test" },
+  });
+
+const message = (blocks: any[], stop: string) => {
+  const ev: any[] = [
+    {
+      type: "message_start",
+      message: {
+        id: "msg_" + requests.length,
+        type: "message",
+        role: "assistant",
+        model: "claude-sonnet-5-5",
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 0 },
+      },
+    },
+  ];
+  blocks.forEach((b, index) => {
+    if (b.type === "text") {
+      ev.push({ type: "content_block_start", index, content_block: { type: "text", text: "" } });
+      for (const piece of b.text.match(/.{1,12}/g))
+        ev.push({ type: "content_block_delta", index, delta: { type: "text_delta", text: piece } });
+    } else {
+      ev.push({ type: "content_block_start", index, content_block: { type: "tool_use", id: b.id, name: b.name, input: {} } });
+      const json = JSON.stringify(b.input);
+      for (let i = 0; i < json.length; i += 40)
+        ev.push({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: json.slice(i, i + 40) } });
+    }
+    ev.push({ type: "content_block_stop", index });
+  });
+  ev.push({ type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 50 } });
+  ev.push({ type: "message_stop" });
+  return sse(ev);
+};
+
+const liteapi = {
+  data: [
+    {
+      hotelId: "h1",
+      roomTypes: [
+        {
+          offerId: "offer-h1",
+          rates: [
+            {
+              boardName: "Half board",
+              retailRate: {
+                total: [{ amount: 540, currency: "EUR" }],
+                suggestedSellingPrice: [{ amount: 600 }],
+                taxesAndFees: [{ included: false, amount: 9, currency: "EUR" }],
+              },
+              cancellationPolicies: { refundableTag: "RFN" },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  hotels: [
+    {
+      id: "h1",
+      name: "Dar Test",
+      main_photo: "https://static.cupid.travel/h1.jpg",
+      latitude: 33.81,
+      longitude: 10.96,
+      rating: 9.0,
+      reviewCount: 120,
+      stars: 4,
+    },
+  ],
+};
+
+let liteCalls = 0;
+const fakeFetch = (async (input: any, init: any) => {
+  const url = typeof input === "string" ? input : (input.url ?? String(input));
+  if (url.includes("api.anthropic.com")) {
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    const h = new Headers(init.headers);
+    seenHeaders.push(Object.fromEntries(h.entries()));
+    const round = requests.length;
+    if (round === 1) {
+      return message(
+        [
+          { type: "text", text: "Let me look at Djerba for you." },
+          {
+            type: "tool_use",
+            id: "toolu_a",
+            name: "search_hotels",
+            input: { destination: "djerba", checkin: CHECKIN, checkout: CHECKOUT, adults: 2, style: "any" },
+          },
+          {
+            type: "tool_use",
+            id: "toolu_b",
+            name: "search_partner_stays",
+            input: { destination: "djerba", checkin: CHECKIN, checkout: CHECKOUT, guests: 2 },
+          },
+          { type: "tool_use", id: "toolu_c", name: "search_experiences", input: { destination: "djerba", interests: ["food"] } },
+          {
+            type: "tool_use",
+            id: "toolu_d",
+            name: "search_hotels",
+            input: { destination: "atlantis", checkin: CHECKIN, checkout: CHECKOUT, adults: 2 },
+          },
+        ],
+        "tool_use",
+      );
+    }
+    if (round === 2) {
+      const results = body.messages.at(-1).content;
+      const hotelResult = JSON.parse(results.find((r: any) => r.tool_use_id === "toolu_a").content);
+      const ref = hotelResult.results[0].ref;
+      return message(
+        [
+          {
+            type: "tool_use",
+            id: "toolu_e",
+            name: "submit_plan",
+            input: {
+              intro: "Three slow days on Djerba.",
+              checkin: CHECKIN,
+              checkout: CHECKOUT,
+              adults: 2,
+              children_ages: [],
+              days: [
+                { date: CHECKIN, title: "Arrive", location: "Djerba", activities: ["Settle in"] },
+                { date: "2027-02-06", title: "Houmt Souk", location: "Djerba", activities: [] },
+                { date: "2027-02-07", title: "Beach", location: "Djerba", activities: [] },
+              ],
+              stays: [{ ref }, { ref: "hotel:invented-offer" }],
+              experiences: [],
+              transfers: [],
+              notes: ["City tax is paid locally."],
+            },
+          },
+        ],
+        "tool_use",
+      );
+    }
+    return message([{ type: "text", text: "Here is your plan. Shall I make it cheaper?" }], "end_turn");
+  }
+  if (url.includes("api.liteapi.travel")) {
+    liteCalls++;
+    return new Response(JSON.stringify(liteapi), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  if (url.includes("supabase"))
+    return new Response(JSON.stringify({ message: "down" }), { status: 503, headers: { "content-type": "application/json" } });
+  throw new TypeError("unexpected fetch " + url);
+}) as typeof fetch;
+
+test("a guest turn: tools in parallel, partial failure, plan priced from results", async (t) => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fakeFetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  const errors = t.mock.method(console, "error", () => {});
+  const events: PlannerEvent[] = [];
+  const saved: any[] = [];
+  await runPlannerTurn({
+    sessionId: "11111111-2222-4333-8444-555555555555",
+    history: [],
+    guestMessage: "3 nights in Djerba in February, somewhere quiet",
+    destinations: DESTINATION_SEED,
+    send: (e) => events.push(e),
+    signal: new AbortController().signal,
+    append: async (_id: string, m: any) => {
+      saved.push(m);
+    },
+    env: { ANTHROPIC_API_KEY: "sk-test", LITEAPI_KEY: "lite-test", LITEAPI_WHITELABEL_URL: "https://book.example.com" },
+  });
+
+  // Requests to the model
+  assert.equal(requests.length, 3, "three model rounds");
+  const r0 = requests[0];
+  assert.equal(r0.model, "claude-sonnet-5-5");
+  assert.equal(r0.stream, true);
+  assert.equal(r0.fallbacks, "default");
+  assert.deepEqual(r0.output_config, { effort: "medium" });
+  assert.ok(
+    r0.tools.every((t: any) => t.eager_input_streaming === true),
+    "eager streaming on every tool",
+  );
+  assert.ok(r0.tools.at(-1).cache_control, "cache breakpoint on last tool");
+  assert.ok(r0.system.at(-1).cache_control, "cache breakpoint on last system block");
+  assert.ok(!JSON.stringify(r0.system).includes("2026-"), "date kept out of the cached system prompt");
+  assert.ok(seenHeaders[0]["anthropic-beta"]?.includes("server-side-fallback-2026-07-01"), "beta header");
+  assert.ok(seenHeaders[0]["x-api-key"] === "sk-test" || seenHeaders[0]["authorization"]?.endsWith("sk-test"), "api key sent");
+  // The second request carries the assistant blocks unchanged plus all four results.
+  const r1 = requests[1];
+  assert.equal(r1.messages.length, 3);
+  assert.equal(r1.messages[1].content.length, 5, "assistant text + 4 tool_use blocks passed back");
+  const results = r1.messages[2].content;
+  assert.deepEqual(
+    results.map((r: any) => r.tool_use_id),
+    ["toolu_a", "toolu_b", "toolu_c", "toolu_d"],
+  );
+  const byId = Object.fromEntries(results.map((r: any) => [r.tool_use_id, r]));
+  assert.ok(!byId.toolu_a.is_error, "hotels ok");
+  assert.equal(byId.toolu_b.is_error, true, "partner stays fail gracefully when Supabase is down");
+  assert.ok(!byId.toolu_c.is_error, "experiences: no key is a note, not an error");
+  assert.equal(byId.toolu_d.is_error, true, "unknown destination rejected");
+  assert.equal(liteCalls, 1);
+
+  // Events to the browser
+  const text = events
+    .filter((e) => e.type === "text")
+    .map((e: any) => e.delta)
+    .join("");
+  assert.equal(text, "Let me look at Djerba for you.Here is your plan. Shall I make it cheaper?");
+  const plan = (events.find((e) => e.type === "plan") as any).plan;
+  assert.equal(plan.stays.length, 1, "invented ref dropped");
+  assert.equal(plan.stays[0].totalEur, 600, "priced from the ledger at the SSP");
+  assert.equal(plan.stays[0].bookedBy, "partner_link");
+  assert.ok(plan.stays[0].bookingUrl.startsWith("https://book.example.com/hotels/h1"));
+  assert.equal(plan.totals.totalEur, 600);
+  assert.equal(plan.totals.payLocallyEur, 9);
+  assert.ok(!events.some((e) => e.type === "error"), "no error event");
+
+  // What was stored
+  assert.equal(saved.length, 6, "guest, assistant, results, assistant, results+plan, assistant");
+  assert.equal(saved[0].isGuestTurn, true);
+  assert.ok(saved[4].plan, "plan stored with the submit_plan result");
+  assert.ok(errors.mock.callCount() >= 1, "the failed partner-stay search is logged");
+});
