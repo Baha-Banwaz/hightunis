@@ -208,7 +208,8 @@ function DayCard({
   addOns: TransportAddOn[];
   onToggleAddOn?: (addOn: TransportAddOn) => void;
 }) {
-  const photo = day.stay?.photo ?? day.experiences.find((e) => e.photo)?.photo ?? null;
+  // The day's tour first: the hotel photo repeats on every night of a stay.
+  const photo = day.experiences.find((e) => e.photo)?.photo ?? day.stay?.photo ?? null;
   return (
     <li className="snap-start shrink-0 w-[272px] md:w-[300px] rounded-3xl bg-white border border-black/10 overflow-hidden flex flex-col">
       <div className="relative">
