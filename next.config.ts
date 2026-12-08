@@ -17,6 +17,15 @@ const supabaseOrigin =
     ? "https://*.supabase.co"
     : `https://${supabaseHostname}`;
 
+const PLANNER_IMAGE_HOSTS = [
+  "https://static.cupid.travel",
+  "https://*.cupid.travel",
+  "https://media.tacdn.com",
+  "https://media-cdn.tripadvisor.com",
+  "https://dynamic-media-cdn.tripadvisor.com",
+  "https://hare-media-cdn.tripadvisor.com",
+];
+
 /**
  * Static Content-Security-Policy.
  *
@@ -38,7 +47,10 @@ const csp = [
   `form-action 'self'`,
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   `style-src 'self' 'unsafe-inline'`,
-  `img-src 'self' data: blob: https://images.unsplash.com ${supabaseOrigin}`,
+  // Trip planner photos: LiteAPI hotel images (Cupid) and Viator product
+  // images (Tripadvisor's CDNs). Shown with a plain <img>, so only the CSP
+  // needs them, not images.remotePatterns.
+  `img-src 'self' data: blob: https://images.unsplash.com ${supabaseOrigin} ${PLANNER_IMAGE_HOSTS.join(" ")}`,
   `font-src 'self' data:`,
   `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
   `media-src 'self'`,

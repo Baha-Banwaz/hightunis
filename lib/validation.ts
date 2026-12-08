@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { INQUIRY_STATUSES } from "./inquiry-status.ts";
+import { TRANSPORT_ADD_ON_KINDS } from "./planner/types.ts";
 
 // Every payload that reaches the database passes through one of these schemas.
 // z.object() strips unknown keys, so a client cannot write a column it was
@@ -112,6 +113,35 @@ export const bookingInquirySchema = z.object({
   }),
   company: honeypot,
 });
+
+/**
+ * "Request this plan" from the AI trip planner. The plan itself is not taken
+ * from the client: the route loads the last plan the server priced for this
+ * session.
+ */
+export const planEnquirySchema = z.object({
+  sessionId: z.uuid("This plan has expired. Please plan again."),
+  name: requiredText(120, "Name"),
+  email,
+  phone,
+  notes: text(2000).optional(),
+  // Transport add-ons toggled on the plan's day cards. Known kinds only.
+  addOns: z
+    .array(
+      z.object({
+        kind: z.enum(TRANSPORT_ADD_ON_KINDS),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD"),
+      }),
+    )
+    .max(20)
+    .optional(),
+  consent: z.literal(true, {
+    error: "Please confirm you are happy for us to contact you about this enquiry",
+  }),
+  company: honeypot,
+});
+
+export type PlanEnquiry = z.infer<typeof planEnquirySchema>;
 
 export const publicInquirySchema = z.discriminatedUnion("kind", [
   contactInquirySchema,

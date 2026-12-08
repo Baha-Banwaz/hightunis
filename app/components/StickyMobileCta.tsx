@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
+import { usePlanner } from "@/app/components/planner/PlannerProvider";
 
 const DISMISS_KEY = "ht-cta-dismissed";
 // Far enough down that it never competes with the hero, close enough that it
@@ -22,6 +22,7 @@ const HIDDEN_ON = ["/contact", "/thank-you"];
  */
 export default function StickyMobileCta() {
   const pathname = usePathname();
+  const { open, hasSession } = usePlanner();
   const [visible, setVisible] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
@@ -55,7 +56,9 @@ export default function StickyMobileCta() {
     }
   };
 
-  if (dismissed || HIDDEN_ON.includes(pathname)) return null;
+  // Once the planner has been opened, its orb in the corner takes this
+  // bar's place.
+  if (dismissed || hasSession || HIDDEN_ON.includes(pathname)) return null;
 
   return (
     <div
@@ -69,13 +72,16 @@ export default function StickyMobileCta() {
       <div className="h-16" />
 
       <div className="fixed bottom-0 left-0 right-0 z-40 h-16 bg-black text-white border-t-2 border-white/20 flex items-stretch">
-        <Link
-          href="/contact"
+        {/* Opens the AI trip planner over the page rather than leaving it. */}
+        <button
+          type="button"
+          onClick={() => open()}
           tabIndex={visible ? undefined : -1}
+          aria-haspopup="dialog"
           className="flex-1 flex items-center justify-center px-5 text-[11px] font-bold uppercase tracking-[2px]"
         >
-          Plan your stay
-        </Link>
+          ✦ Plan your trip
+        </button>
         <button
           type="button"
           onClick={dismiss}
