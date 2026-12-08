@@ -39,14 +39,11 @@ export const BAR_BOX = "mt-[4.5rem] md:mt-[max(6rem,7vw)] w-[min(760px,calc(100v
  */
 export const TURN_START = 0.01;
 export const TURN_END = 0.25;
-const toBlack = transform([TURN_START, TURN_END], [0, 1]);
+// Not to solid black: the bar becomes smoked glass, with its rim and sheen on top.
+const toBlack = transform([TURN_START, TURN_END], [0, 0.95]);
 const toInk = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"]);
 // A soft shade keeps the white line readable on the photo, gone by the time it is black.
 const toInkShadow = transform([TURN_START, 0.15], ["0 1px 14px rgba(0, 0, 0, 0.55)", "0 1px 14px rgba(0, 0, 0, 0)"]);
-// The button is the bar's opposite: black on the glass, white on the black
-// bar. It swaps over a short stretch in the middle, so it is never grey for long.
-const toButtonBg = transform([0.1, 0.16], ["rgba(0, 0, 0, 1)", "rgba(255, 255, 255, 1)"]);
-const toButtonInk = transform([0.1, 0.16], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"]);
 
 export default function HeroPlannerBar({ progress }: { progress: MotionValue<number> }) {
   const { open } = usePlanner();
@@ -61,8 +58,6 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
   const black = useTransform(progress, toBlack);
   const ink = useTransform(progress, toInk);
   const inkShadow = useTransform(progress, toInkShadow);
-  const buttonBg = useTransform(progress, toButtonBg);
-  const buttonInk = useTransform(progress, toButtonInk);
 
   const sync = (p: number) => setOnScreen(p < 1);
   useMotionValueEvent(progress, "change", sync);
@@ -116,8 +111,14 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
           }}
           className="liquid-glass absolute inset-0 rounded-full overflow-hidden pointer-events-auto flex items-center gap-3 md:gap-4 pl-6 pr-1.5 md:pl-7 md:pr-2"
         >
-          {/* Glass on the photo, black on the white page: it fills in as the page turns. */}
-          <motion.span aria-hidden="true" style={{ opacity: black }} className="absolute inset-0 rounded-full bg-black" />
+          {/* Clear glass on the photo, smoked glass on the white page: the
+              dark tint fills in as the page turns, under the sheen and rim. */}
+          <motion.span
+            aria-hidden="true"
+            style={{ opacity: black }}
+            className="absolute inset-0 rounded-full bg-[radial-gradient(120%_160%_at_30%_0%,#2a2d33_0%,#0b0c0e_60%)]"
+          />
+          <span aria-hidden="true" className="liquid-glass-sheen" />
           <label htmlFor={inputId} className="sr-only">
             Your dates and what you would love to see and do
           </label>
@@ -130,17 +131,18 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
             autoComplete="off"
             enterKeyHint="go"
             placeholder={prompt}
-            className="relative flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/70 text-[16px] md:text-[19px] font-medium tracking-[-0.01em] focus-visible:!outline-none focus-visible:!shadow-none"
+            className="relative z-[3] flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/75 text-[16px] md:text-[19px] font-medium tracking-[-0.01em] [text-shadow:0_1px_8px_rgba(0,0,0,0.25)] focus-visible:!outline-none focus-visible:!shadow-none"
           />
-          <motion.button
+          <button
             type="submit"
             aria-label="Plan my trip"
-            style={{ backgroundColor: buttonBg, color: buttonInk }}
-            className="relative shrink-0 h-12 w-12 md:w-auto md:h-[52px] md:px-6 rounded-full flex items-center justify-center gap-2 text-[14px] font-semibold shadow-[0_6px_18px_-8px_rgba(0,0,0,0.6)] hover:brightness-125 active:scale-[0.97] transition-[filter,transform] focus-visible:!rounded-full"
+            className="group liquid-glass-button z-[3] shrink-0 h-12 w-12 md:w-auto md:h-[52px] md:px-6 rounded-full flex items-center justify-center text-white text-[14px] font-semibold active:scale-[0.97] focus-visible:!rounded-full"
           >
             <span className="hidden md:inline">Plan my trip</span>
-            <ArrowRight className="w-[18px] h-[18px]" strokeWidth={2.25} aria-hidden="true" />
-          </motion.button>
+            <span aria-hidden="true" className="reveal-arrow">
+              <ArrowRight className="w-[18px] h-[18px] shrink-0" strokeWidth={2.25} />
+            </span>
+          </button>
         </motion.form>
 
       </div>
