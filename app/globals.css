@@ -94,6 +94,9 @@ h1, h2, h3, h4, h5, h6 {
   flex-shrink: 0;
   border-radius: 50%;
   overflow: hidden;
+  /* Safari does not always clip a playing <video> to a rounded
+     overflow-hidden box; clip-path holds, so no black corners. */
+  clip-path: circle(50% at 50% 50%);
   isolation: isolate;
   background: #050a1f;
   box-shadow: 0 4px 14px -6px rgba(31, 79, 209, 0.55);

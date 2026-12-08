@@ -87,14 +87,20 @@ export default function PlannerPanel({
   const unseen = !isOpen && lastDone && signature !== seen;
 
   const orbRef = useRef<HTMLButtonElement>(null);
-  const minimise = useCallback(() => {
-    setSeen(signature);
-    onClose();
-    // Focus follows the chat into the orb. Not back to the hero's input: on
-    // a phone that would open the keyboard. Two frames: the orb is inert
-    // until the closed state has rendered.
-    requestAnimationFrame(() => requestAnimationFrame(() => orbRef.current?.focus({ preventScroll: true })));
-  }, [signature, onClose]);
+  const minimise = useCallback(
+    (byKeyboard: boolean) => {
+      setSeen(signature);
+      onClose();
+      // Focus follows the chat into the orb. Not back to the hero's input: on
+      // a phone that would open the keyboard. Two frames: the orb is inert
+      // until the closed state has rendered. The focus ring shows only when
+      // the chat was closed from the keyboard, where it shows where focus went.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => orbRef.current?.focus({ preventScroll: true, focusVisible: byKeyboard } as FocusOptions)),
+      );
+    },
+    [signature, onClose],
+  );
 
   // The box empties the moment the message goes, not when the reply ends
   // (send resolves only once the whole reply has streamed). While a reply is
@@ -148,7 +154,7 @@ export default function PlannerPanel({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        minimise();
+        minimise(true);
         return;
       }
       if (e.key !== "Tab" || !panelRef.current) return;
@@ -262,7 +268,8 @@ export default function PlannerPanel({
             )}
             <button
               type="button"
-              onClick={minimise}
+              // detail 0: activated with Enter or Space, not a pointer.
+              onClick={(e) => minimise(e.detail === 0)}
               aria-label="Minimise the trip planner"
               title="Minimise. Your conversation stays."
               className="w-10 h-10 rounded-full bg-black/[0.06] flex items-center justify-center hover:bg-black hover:text-white transition-colors focus-visible:!rounded-full"
