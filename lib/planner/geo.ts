@@ -55,3 +55,22 @@ export function checkStayDates(checkin: string, checkout: string, today: string)
   if (nights > MAX_NIGHTS) return `A single stay can be at most ${MAX_NIGHTS} nights; split it.`;
   return null;
 }
+
+const MAX_EXPERIENCE_DAYS = 30;
+
+/** Checks an experience search's optional days; returns an error for the model, or null. */
+export function checkExperienceDates(from: string | undefined, to: string | undefined, today: string): string | null {
+  if (!from) return to ? "Give from as well as to, or neither." : null;
+  const last = to ?? from;
+  const span = nightsBetween(from, last);
+  if (!Number.isFinite(span)) return "Dates must be real dates in YYYY-MM-DD.";
+  if (from < today) {
+    const next = nextOccurrence(from, today);
+    return next
+      ? `From ${from} is in the past (today is ${today}). A date the guest gave without a year means its next occurrence: use ${next}, and move to by the same number of years.`
+      : `From ${from} is in the past (today is ${today}).`;
+  }
+  if (span < 0) return "To must be on or after from.";
+  if (span > MAX_EXPERIENCE_DAYS) return `Search at most ${MAX_EXPERIENCE_DAYS} days at a time.`;
+  return null;
+}

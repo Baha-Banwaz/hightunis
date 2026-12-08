@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkStayDates, haversineMeters, nextOccurrence, nightsBetween } from "./geo.ts";
+import { checkExperienceDates, checkStayDates, haversineMeters, nextOccurrence, nightsBetween } from "./geo.ts";
 import { TtlCache, stableKey } from "./ttl-cache.ts";
 import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, hotelRef, parseMarginPercent, parseRatesResponse, type HotelSearchParams } from "./liteapi.ts";
 import { DESTINATION_SEED, findDestination } from "./destinations-seed.ts";
@@ -8,7 +8,7 @@ import { ledgerFromMessages, type HotelItem, type Ledger, type LedgerItem } from
 import { partnerStayItems, quoteTransfer } from "./pricing.ts";
 import { addOnsText, planDraftSchema, planSummaryText, repricePlan } from "./plan.ts";
 import { planEnquirySchema } from "../validation.ts";
-import { parseViatorProducts } from "./experiences.ts";
+import { NoExperiencesProvider, parseViatorProducts, ViatorProvider, viatorSearchBody } from "./experiences.ts";
 
 const djerba = DESTINATION_SEED.find((d) => d.slug === "djerba")!;
 
@@ -282,8 +282,8 @@ test("planDraftSchema rejects a malformed plan", () => {
 test("parseViatorProducts maps products and floats interest matches", () => {
   const json = {
     products: [
-      { productCode: "P1", title: "Medina walking tour", productUrl: "https://www.viator.com/p1?pid=P00", pricing: { summary: { fromPrice: 35 } }, reviews: { combinedAverageRating: 4.9, totalReviews: 210 }, duration: { fixedDurationInMinutes: 180 }, images: [{ isCover: true, variants: [{ url: "https://media.tacdn.com/a.jpg", width: 720 }, { url: "https://media.tacdn.com/b.jpg", width: 1200 }] }] },
-      { productCode: "P2", title: "Sahara desert camel trek", productUrl: "https://www.viator.com/p2", pricing: { summary: { fromPrice: 80 } }, reviews: {}, duration: { variableDurationFromMinutes: 90, variableDurationToMinutes: 150 } },
+      { productCode: "P1", title: "Medina walking tour", destinations: [{ ref: "27430", primary: true }], productUrl: "https://www.viator.com/p1?pid=P00", pricing: { summary: { fromPrice: 35 } }, reviews: { combinedAverageRating: 4.9, totalReviews: 210 }, duration: { fixedDurationInMinutes: 180 }, images: [{ isCover: true, variants: [{ url: "https://media.tacdn.com/a.jpg", width: 720 }, { url: "https://media.tacdn.com/b.jpg", width: 1200 }] }] },
+      { productCode: "P2", title: "Sahara desert camel trek", destinations: [{ ref: "27430", primary: true }], productUrl: "https://www.viator.com/p2", pricing: { summary: { fromPrice: 80 } }, reviews: {}, duration: { variableDurationFromMinutes: 90, variableDurationToMinutes: 150 } },
       { productCode: "P3", title: "No URL", pricing: { summary: { fromPrice: 1 } } },
     ],
   };
@@ -292,6 +292,119 @@ test("parseViatorProducts maps products and floats interest matches", () => {
   assert.equal(items[1]!.duration, "3 h");
   assert.equal(items[1]!.photo, "https://media.tacdn.com/a.jpg");
   assert.equal(items[0]!.duration, "1 h 30 min – 2 h 30 min");
+});
+
+// Shaped like the live /products/search answers of December 2026.
+const viatorProduct = (code: string, title: string, extra: Record<string, unknown> = {}) => ({
+  productCode: code,
+  title,
+  productUrl: `https://www.viator.com/tours/Djerba/x/d27430-${code}?mcid=42383&pid=P00336351&medium=api`,
+  pricing: { summary: { fromPrice: 30 }, currency: "EUR" },
+  reviews: { combinedAverageRating: 4.5, totalReviews: 20 },
+  duration: { fixedDurationInMinutes: 180 },
+  destinations: [{ ref: "27430", primary: true }],
+  tags: [21972],
+  ...extra,
+});
+
+test("Viator: keeps only products whose primary destination is in Tunisia", () => {
+  const items = parseViatorProducts(
+    {
+      products: [
+        // The live Djerba search returned this one: Djerba listed, Delhi primary.
+        viatorProduct("89235P3", "Private : 02 Days of Taj Mahal Agra Tour From Delhi", { destinations: [{ ref: "804", primary: true }, { ref: "27430" }] }),
+        viatorProduct("A1", "Djerba Highlights Half Day Tour"),
+        viatorProduct("A2", "Kairouan and El Djem day trip", { destinations: [{ ref: "4457", primary: true }] }),
+        viatorProduct("A3", "No destinations at all", { destinations: undefined }),
+      ],
+    },
+    djerba,
+    [],
+  );
+  assert.deepEqual(items.map((i) => i.ref), ["exp:A1", "exp:A2"]);
+});
+
+test("Viator: drops transfers and rentals, keeps tours that include a transfer", () => {
+  const items = parseViatorProducts(
+    {
+      products: [
+        viatorProduct("T1", "Private transfer from or to Djerba airport.", { tags: [12044, 20238] }),
+        viatorProduct("T2", "Fun VIP Transfers: All Cities & Airports (1-22p) Pickup All"),
+        viatorProduct("T3", "Transfer Airport Tunisia Shuttle"),
+        viatorProduct("R1", "Scooter rental Djerba: Freedom, Sun & Tunisian atmosphere!", { tags: [21751, 367661] }),
+        viatorProduct("K1", "Horseback riding with private transfer"),
+        viatorProduct("K2", "Djerba Explore Park 3 Parks in 1 with Transfers included"),
+        viatorProduct("K3", "Monastir Private City Tour", { tags: [12044] }),
+      ],
+    },
+    djerba,
+    [],
+  );
+  assert.deepEqual(items.map((i) => i.ref).sort(), ["exp:K1", "exp:K2", "exp:K3"]);
+});
+
+test("Viator: many good reviews outrank a single perfect one; interests still lead", () => {
+  const json = {
+    products: [
+      viatorProduct("ONE", "Scooter tour", { reviews: { combinedAverageRating: 5, totalReviews: 1 } }),
+      viatorProduct("MANY", "Medina, Carthage and Sidi Bou Said", { reviews: { combinedAverageRating: 4.812345, totalReviews: 365 } }),
+      viatorProduct("MID", "Quad tour", { reviews: { combinedAverageRating: 4.6, totalReviews: 40 } }),
+      viatorProduct("FOOD", "Street food tasting", { reviews: { combinedAverageRating: 4.2, totalReviews: 8 } }),
+    ],
+  };
+  assert.deepEqual(parseViatorProducts(json, djerba, []).map((i) => i.ref), ["exp:MANY", "exp:MID", "exp:ONE", "exp:FOOD"]);
+  assert.equal(parseViatorProducts(json, djerba, ["food"])[0]!.ref, "exp:FOOD");
+  assert.equal(parseViatorProducts(json, djerba, [])[0]!.rating, 4.8, "rounded to one decimal");
+});
+
+test("Viator: the search asks for rated day experiences in EUR, with the guest's days", () => {
+  const body = viatorSearchBody("27430", { from: "2027-04-10", to: "2027-04-12" });
+  assert.deepEqual(body.filtering, {
+    destination: "27430",
+    durationInMinutes: { from: 60, to: 720 },
+    rating: { from: 4, to: 5 },
+    startDate: "2027-04-10",
+    endDate: "2027-04-12",
+  });
+  assert.equal(body.currency, "EUR");
+  assert.deepEqual(body.sorting, { sort: "DEFAULT" });
+  assert.equal("startDate" in viatorSearchBody("27430").filtering, false);
+});
+
+test("ViatorProvider sends the key and dates, and explains an empty answer", async () => {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    return new Response(JSON.stringify({ products: [], totalCount: 0 }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const provider = new ViatorProvider("test-key", 1000, fetchImpl);
+  const out = await provider.search({ ...djerba, viator_destination_id: "27430" }, [], { from: "2027-04-10", to: "2027-04-10" });
+  assert.equal(calls.length, 1);
+  assert.equal((calls[0]!.init.headers as Record<string, string>)["exp-api-key"], "test-key");
+  assert.equal(JSON.parse(String(calls[0]!.init.body)).filtering.startDate, "2027-04-10");
+  assert.equal(out.items.length, 0);
+  assert.match(out.note ?? "", /these dates/);
+
+  const unset = await provider.search({ ...djerba, viator_destination_id: null }, []);
+  assert.equal(calls.length, 1, "no call without a Viator id");
+  assert.match(unset.note ?? "", /not set up/);
+  assert.match((await new NoExperiencesProvider().search()).note ?? "", /not available/);
+});
+
+test("every seeded destination has a Viator id", () => {
+  for (const d of DESTINATION_SEED) assert.match(d.viator_destination_id ?? "", /^\d+$/, d.slug);
+});
+
+test("checkExperienceDates", () => {
+  const today = "2026-12-08";
+  assert.equal(checkExperienceDates(undefined, undefined, today), null);
+  assert.equal(checkExperienceDates("2027-04-10", undefined, today), null);
+  assert.equal(checkExperienceDates("2027-04-10", "2027-04-14", today), null);
+  assert.match(checkExperienceDates(undefined, "2027-04-10", today)!, /from as well/);
+  assert.match(checkExperienceDates("2026-04-10", "2026-04-12", today)!, /past.*use 2027-04-10/);
+  assert.match(checkExperienceDates("2027-04-14", "2027-04-10", today)!, /on or after/);
+  assert.match(checkExperienceDates("2027-04-01", "2027-06-01", today)!, /at most 30/);
+  assert.match(checkExperienceDates("2027-13-01", undefined, today)!, /real dates/);
 });
 
 // --- regressions from the first live run ----------------------------------------------
