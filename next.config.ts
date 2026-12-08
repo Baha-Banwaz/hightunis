@@ -93,6 +93,16 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
 
+  // Turbopack's filesystem cache (on by default since 16.3) served a stale
+  // compile of app/globals.css: production went out with the new pages but
+  // the old stylesheet, so the planner's glass bar and orb had no styles.
+  // Vercel restores .next/cache between builds, so every build compiles from
+  // scratch instead; dev showed the same staleness.
+  experimental: {
+    turbopackFileSystemCacheForBuild: false,
+    turbopackFileSystemCacheForDev: false,
+  },
+
   images: {
     // AVIF first, WebP as the fallback. Next's default is WebP only, so a
     // browser that advertises AVIF was being handed the larger file. Encoding
