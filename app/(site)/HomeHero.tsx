@@ -4,7 +4,8 @@ import { useRef } from "react";
 import Image from "next/image";
 import { motion, transform, useScroll, useTransform } from "framer-motion";
 import PartnerLogos from "@/app/components/PartnerLogos";
-import HeroPlannerBar, { BAR_BOX, HERO_STACK, TURN_END, TURN_START, WORDMARK } from "./HeroPlannerBar";
+import HeroPlannerBar, { TURN_END, TURN_START } from "./HeroPlannerBar";
+import { BAR_BOX, HERO_IMAGE, HERO_STACK, WORDMARK } from "@/app/components/heroLayout";
 
 // Function form, for the reason given in HeroPlannerBar: a range-mapped
 // value from useScroll can be handed to a native ScrollTimeline that does
@@ -35,10 +36,10 @@ export default function HomeHero() {
             className="absolute inset-0 w-full h-full"
           >
             <Image
-              src="/hero.jpg"
+              src={HERO_IMAGE.src}
               alt="Whitewashed houses with blue doors above the Gulf of Tunis at dusk, seen from Sidi Bou Said"
               fill
-              sizes="100vw"
+              sizes={HERO_IMAGE.sizes}
               className="object-cover opacity-90"
               priority
             />

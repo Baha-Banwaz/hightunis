@@ -222,6 +222,39 @@ h1, h2, h3, h4, h5, h6 {
   mask-image: linear-gradient(to top, #000 50%, transparent);
 }
 
+/* The first-visit intro (IntroLoader). Hidden before paint when this visit
+   skips it (introScript). If its JavaScript never runs, it removes itself
+   after five seconds; once running, the component takes over. */
+html[data-intro="skip"] .intro { display: none; }
+.intro { animation: intro-failsafe 0.5s ease 5s forwards; }
+.intro.intro-live { animation: none; }
+@keyframes intro-failsafe {
+  to { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+/* The photo filling the letters from the bottom: black is a window onto it
+   through the screen-blended layer, the pale grey a faint trace of it. The
+   padding lets the fill reach glyphs that overhang the tight line height. */
+@property --fill {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: -8%;
+}
+.intro-letters {
+  padding: 0.14em 0;
+  /* Quick at first, then slowing, never full until IntroLoader says the
+     photo and font are in and takes over (.intro-letters-js). */
+  animation: intro-fill 2.6s cubic-bezier(0.25, 0.8, 0.35, 1) 0.1s both;
+  background-image: linear-gradient(to top, #000 calc(var(--fill, 0%) - 4%), #ececec calc(var(--fill, 0%) + 4%));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.intro-letters.intro-letters-js { animation: none; }
+@keyframes intro-fill {
+  from { --fill: -8%; }
+  to { --fill: 80%; }
+}
+
 /* Text on the glass: the system face (SF on Apple devices), as Apple
    draws text on its glass, falling back to the site's own sans. */
 .font-system {
