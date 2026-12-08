@@ -316,3 +316,17 @@ export function addOnsText(addOns: TransportAddOn[] | undefined): string {
     .map((a) => `- ${a.date}: ${TRANSPORT_ADD_ONS[a.kind]}`);
   return ["TRANSPORT ADD-ONS (price on request)", ...lines].join("\n");
 }
+
+/**
+ * The plan's transfers the guest switched off on the day cards, as a block
+ * for the inquiry text. Refs are matched against the stored plan, so only
+ * real transfers are listed. Empty when there are none.
+ */
+export function removedTransfersText(plan: Plan, refs: string[] | undefined): string {
+  if (!refs?.length) return "";
+  const wanted = new Set(refs);
+  const lines = plan.transfers
+    .filter((t) => wanted.has(t.ref))
+    .map((t) => `- ${t.date ?? "no date"}: ${t.from} → ${t.to}, ${t.vehicles > 1 ? `${t.vehicles} × ` : ""}private ${t.vehicle}`);
+  return lines.length ? ["TRANSFERS THE GUEST REMOVED", ...lines].join("\n") : "";
+}

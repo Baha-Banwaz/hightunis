@@ -178,11 +178,27 @@ export default function PlannerPanel({
     return () => document.removeEventListener("keydown", onKey);
   }, [isOpen, minimise]);
 
-  // Follow the stream, unless the guest has scrolled up to read.
+  const latestPlanId = [...messages].reverse().find((m) => m.role === "concierge" && m.plan)?.id;
+  const scrolledToPlan = useRef<number | undefined>(undefined);
+
+  // Follow the stream, unless the guest has scrolled up to read. A new plan
+  // is the exception: it opens at its top, Day 1 first, instead of the end.
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages]);
+    if (!el) return;
+    if (latestPlanId !== undefined && latestPlanId !== scrolledToPlan.current) {
+      const start = el.querySelector<HTMLElement>(`[data-plan-start="${latestPlanId}"]`);
+      if (start) {
+        scrolledToPlan.current = latestPlanId;
+        stickToBottom.current = false;
+        const top = start.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16;
+        const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        el.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+        return;
+      }
+    }
+    if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, [messages, latestPlanId]);
 
   const onScroll = () => {
     const el = scrollRef.current;
@@ -190,21 +206,32 @@ export default function PlannerPanel({
   };
 
   const lastGuestText = [...messages].reverse().find((m) => m.role === "guest")?.text;
-  const latestPlanId = [...messages].reverse().find((m) => m.role === "concierge" && m.plan)?.id;
 
-  // Transport add-ons chosen on the latest plan's day cards. Kept with the
-  // plan they were chosen on, so a new plan starts with none.
-  const [chosen, setChosen] = useState<{ planId: number | undefined; list: TransportAddOn[] }>({ planId: undefined, list: [] });
-  const addOns = chosen.planId === latestPlanId ? chosen.list : [];
+  // Transport chosen on the latest plan's day cards: add-ons switched on, and
+  // the plan's own drives switched off. Kept with the plan they were chosen
+  // on, so a new plan starts with none.
+  type Chosen = { planId: number | undefined; list: TransportAddOn[]; removed: string[] };
+  const [chosen, setChosen] = useState<Chosen>({ planId: undefined, list: [], removed: [] });
+  const current = chosen.planId === latestPlanId ? chosen : { planId: latestPlanId, list: [], removed: [] };
+  const addOns = current.list;
+  const removedTransfers = current.removed;
   const toggleAddOn = useCallback(
     (addOn: TransportAddOn) =>
       setChosen((prev) => {
-        const list = prev.planId === latestPlanId ? prev.list : [];
-        const has = list.some((a) => a.kind === addOn.kind && a.date === addOn.date);
+        const base = prev.planId === latestPlanId ? prev : { planId: latestPlanId, list: [], removed: [] };
+        const has = base.list.some((a) => a.kind === addOn.kind && a.date === addOn.date);
         return {
-          planId: latestPlanId,
-          list: has ? list.filter((a) => !(a.kind === addOn.kind && a.date === addOn.date)) : [...list, addOn],
+          ...base,
+          list: has ? base.list.filter((a) => !(a.kind === addOn.kind && a.date === addOn.date)) : [...base.list, addOn],
         };
+      }),
+    [latestPlanId],
+  );
+  const toggleTransfer = useCallback(
+    (ref: string) =>
+      setChosen((prev) => {
+        const base = prev.planId === latestPlanId ? prev : { planId: latestPlanId, list: [], removed: [] };
+        return { ...base, removed: base.removed.includes(ref) ? base.removed.filter((r) => r !== ref) : [...base.removed, ref] };
       }),
     [latestPlanId],
   );
@@ -319,6 +346,7 @@ export default function PlannerPanel({
                               sessionId={sessionId}
                               hasPartnerLinks={m.plan.totals.partnerLinksEur > 0}
                               addOns={addOns}
+                              removedTransfers={m.plan.transfers.filter((t) => removedTransfers.includes(t.ref))}
                               onCancel={() => setEnquiryOpen(false)}
                             />
                           ) : null
@@ -327,6 +355,8 @@ export default function PlannerPanel({
                       onRequest={m.plan && m.id === latestPlanId ? () => setEnquiryOpen(true) : undefined}
                       addOns={addOns}
                       onToggleAddOn={toggleAddOn}
+                      removedTransfers={removedTransfers}
+                      onToggleTransfer={toggleTransfer}
                     />
                   ),
                 )}
@@ -587,6 +617,8 @@ function ConciergeMessage({
   requestSlot,
   addOns,
   onToggleAddOn,
+  removedTransfers,
+  onToggleTransfer,
 }: {
   message: Extract<ChatMessage, { role: "concierge" }>;
   onRetry?: () => void;
@@ -594,6 +626,8 @@ function ConciergeMessage({
   requestSlot: React.ReactNode;
   addOns: TransportAddOn[];
   onToggleAddOn: (addOn: TransportAddOn) => void;
+  removedTransfers: string[];
+  onToggleTransfer: (ref: string) => void;
 }) {
   const { text, tools, plan, error, done } = message;
   const running = [...tools].reverse().find((t) => t.status === "running")?.label;
@@ -620,7 +654,16 @@ function ConciergeMessage({
         <>
           {/* Wide: the days run side by side. The button gives way to the
               form once it is open. */}
-          <PlanView plan={plan} onRequest={requestSlot ? undefined : onRequest} addOns={addOns} onToggleAddOn={onToggleAddOn} />
+          {/* Where the panel scrolls to when this plan arrives. */}
+          <div data-plan-start={message.id} />
+          <PlanView
+            plan={plan}
+            onRequest={requestSlot ? undefined : onRequest}
+            addOns={addOns}
+            onToggleAddOn={onToggleAddOn}
+            removedTransfers={removedTransfers}
+            onToggleTransfer={onToggleTransfer}
+          />
           {requestSlot && <div className="w-full max-w-[760px]">{requestSlot}</div>}
         </>
       )}

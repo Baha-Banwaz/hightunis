@@ -6,7 +6,8 @@ import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, hotelRef, p
 import { DESTINATION_SEED, findDestination } from "./destinations-seed.ts";
 import { ledgerFromMessages, type HotelItem, type Ledger, type LedgerItem } from "./ledger.ts";
 import { partnerStayItems, quoteTransfer } from "./pricing.ts";
-import { addOnsText, planDraftSchema, planSummaryText, repricePlan } from "./plan.ts";
+import { addOnsText, planDraftSchema, planSummaryText, removedTransfersText, repricePlan } from "./plan.ts";
+import type { Plan } from "./types.ts";
 import { planEnquirySchema } from "../validation.ts";
 import { NoExperiencesProvider, parseViatorProducts, ViatorProvider, viatorSearchBody } from "./experiences.ts";
 
@@ -474,4 +475,22 @@ test("transport add-ons: listed for the inquiry in date order, and validated", (
   assert.equal(planEnquirySchema.safeParse(base).success, true, "add-ons are optional");
   assert.equal(planEnquirySchema.safeParse({ ...base, addOns: [{ kind: "helicopter", date: "2027-05-04" }] }).success, false);
   assert.equal(planEnquirySchema.safeParse({ ...base, addOns: [{ kind: "airport_pickup", date: "4 May" }] }).success, false);
+});
+
+test("transfers the guest removed: listed from the stored plan, unknown refs ignored", () => {
+  const transfer = (ref: string, date: string | null, to: string, vehicles = 1) => ({
+    ref, from: "Djerba", to, vehicle: "sedan", vehicles, date, totalEur: null, durationMinutes: 210, bookedBy: "hightunis" as const,
+  });
+  const plan = { transfers: [transfer("transfer:r1:1", "2027-04-12", "Sahara (Douz & Ksar Ghilane)"), transfer("transfer:r2:2", null, "Tozeur", 2)] } as unknown as Plan;
+  assert.equal(removedTransfersText(plan, undefined), "");
+  assert.equal(removedTransfersText(plan, []), "");
+  assert.equal(removedTransfersText(plan, ["transfer:nope:1"]), "", "a ref the plan does not have lists nothing");
+  assert.equal(
+    removedTransfersText(plan, ["transfer:r2:2", "transfer:r1:1", "transfer:nope:1"]),
+    "TRANSFERS THE GUEST REMOVED\n- 2027-04-12: Djerba → Sahara (Douz & Ksar Ghilane), private sedan\n- no date: Djerba → Tozeur, 2 × private sedan",
+  );
+
+  const base = { sessionId: "11111111-2222-4333-8444-555555555555", name: "Guest", email: "guest@example.com", phone: "+33612345678", consent: true };
+  assert.equal(planEnquirySchema.safeParse({ ...base, removedTransfers: ["transfer:r1:1"] }).success, true);
+  assert.equal(planEnquirySchema.safeParse({ ...base, removedTransfers: Array.from({ length: 21 }, (_, i) => `t${i}`) }).success, false);
 });

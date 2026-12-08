@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
-import { TRANSPORT_ADD_ONS, type TransportAddOn } from "@/lib/planner/types";
+import { TRANSPORT_ADD_ONS, type TransferLine, type TransportAddOn } from "@/lib/planner/types";
 import { shortDate } from "./PlanView";
 
 const fieldClass =
@@ -14,17 +14,19 @@ const labelClass = "block text-[10px] font-bold uppercase tracking-[2px] mb-2";
  * "Request this plan": name, email, phone, notes and consent. The plan is
  * not sent from here; the server attaches the last plan it priced for this
  * session. The transport add-ons chosen on the day cards are sent with it,
- * to be quoted by hand.
+ * to be quoted by hand, and so are the plan's drives the guest switched off.
  */
 export default function EnquiryForm({
   sessionId,
   hasPartnerLinks,
   addOns = [],
+  removedTransfers = [],
   onCancel,
 }: {
   sessionId: string;
   hasPartnerLinks: boolean;
   addOns?: TransportAddOn[];
+  removedTransfers?: TransferLine[];
   onCancel: () => void;
 }) {
   const id = useId();
@@ -60,6 +62,7 @@ export default function EnquiryForm({
           ...form,
           notes: form.notes || undefined,
           addOns: addOns.length ? addOns : undefined,
+          removedTransfers: removedTransfers.length ? removedTransfers.map((t) => t.ref) : undefined,
           consent: true,
           company,
         }),
@@ -115,6 +118,20 @@ export default function EnquiryForm({
                   <span className="text-black/55 whitespace-nowrap">price on request</span>
                 </li>
               ))}
+          </ul>
+        </div>
+      )}
+
+      {removedTransfers.length > 0 && (
+        <div className="mt-4 rounded-2xl bg-[#f4f4f2] px-4 py-3">
+          <p className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">Transport you removed</p>
+          <ul className="mt-2 text-sm space-y-1">
+            {removedTransfers.map((t) => (
+              <li key={t.ref} className="line-through decoration-black/40">
+                {t.date ? `${shortDate(t.date)} · ` : ""}
+                {t.from} → {t.to}
+              </li>
+            ))}
           </ul>
         </div>
       )}

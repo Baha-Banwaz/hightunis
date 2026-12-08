@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -124,17 +124,21 @@ type DayCardData = {
   items: DayItem[];
   photo: string | null;
   addOnKinds: TransportAddOnKind[];
+  /** The day's planned drives, removed ones included: each gets an on/off button. */
+  transfers: TransferLine[];
 };
 
 /**
  * One card per day, holding everything booked for it: the drive, the day's
  * experiences and the night's stay, so the plan reads top to bottom with
  * nothing to cross-reference. The first day offers an airport pickup, the
- * last an airport drop-off, and every day a private driver. If the
- * itinerary stops short of the checkout date, a "Departure" card is added for
- * it. Items whose date matches no card are returned separately.
+ * last an airport drop-off, and the days between a private driver; a day with
+ * a planned drive has that drive as its private driver, switched on, and the
+ * guest can switch it off (a ref in `removed`). If the itinerary stops short
+ * of the checkout date, a "Departure" card is added for it. Items whose date
+ * matches no card are returned separately.
  */
-function dayCards(plan: Plan): { cards: DayCardData[]; unplaced: DayItem[] } {
+function dayCards(plan: Plan, removed: ReadonlySet<string>): { cards: DayCardData[]; unplaced: DayItem[] } {
   const days: (PlanDay & { number: number | null })[] = plan.days.map((d, i) => ({ ...d, number: i + 1 }));
   const lastStay = plan.stays[plan.stays.length - 1];
   const addedDeparture = !days.some((d) => d.date === plan.checkout);
@@ -146,8 +150,9 @@ function dayCards(plan: Plan): { cards: DayCardData[]; unplaced: DayItem[] } {
   const shown = new Set<string>();
 
   const cards = days.map((d, i): DayCardData => {
+    const transfers = plan.transfers.filter((t) => t.date === d.date);
     const items: DayItem[] = [
-      ...plan.transfers.filter((t) => t.date === d.date).map((transfer) => ({ kind: "transfer" as const, transfer })),
+      ...transfers.filter((t) => !removed.has(t.ref)).map((transfer) => ({ kind: "transfer" as const, transfer })),
       ...plan.experiences.filter((e) => e.date === d.date).map((experience) => ({ kind: "experience" as const, experience })),
     ];
     const stay = stayOn(d.date);
@@ -158,16 +163,20 @@ function dayCards(plan: Plan): { cards: DayCardData[]; unplaced: DayItem[] } {
       items.push({ kind: "checkout", stay: lastStay });
     }
 
+    const first = i === 0;
+    const last = i === days.length - 1;
     const addOnKinds: TransportAddOnKind[] = [];
-    if (i === 0) addOnKinds.push("airport_pickup");
-    if (i === days.length - 1 && d.date === plan.checkout) addOnKinds.push("airport_dropoff");
-    addOnKinds.push("private_driver");
+    if (first) addOnKinds.push("airport_pickup");
+    if (last && d.date === plan.checkout) addOnKinds.push("airport_dropoff");
+    // Arrival and departure days get the airport; a day with a planned drive
+    // already has its driver.
+    if (!first && !last && transfers.length === 0) addOnKinds.push("private_driver");
 
     // The day's tour first: the hotel photo repeats on every night of a stay.
     const tourPhoto = items.flatMap((x) => (x.kind === "experience" && x.experience.photo ? [x.experience.photo] : []))[0];
     const photo = tourPhoto ?? stay?.photo ?? (i === days.length - 1 ? lastStay?.photo : null) ?? null;
 
-    return { key: `${d.date}-${i}`, number: d.number, date: d.date, title: d.title, location: d.location, activities: d.activities.slice(0, 3), items, photo, addOnKinds };
+    return { key: `${d.date}-${i}`, number: d.number, date: d.date, title: d.title, location: d.location, activities: d.activities.slice(0, 3), items, photo, addOnKinds, transfers };
   });
 
   const unplaced: DayItem[] = [
@@ -184,17 +193,18 @@ const ADD_ON: Record<TransportAddOnKind, { text: string; icon: LucideIcon }> = {
   private_driver: { text: "Private driver", icon: CarFront },
 };
 
+const EASE = [0.22, 1, 0.36, 1] as const;
 const rise = {
-  hidden: { opacity: 0, y: 28 },
-  shown: { opacity: 1, y: 0, transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] as const, staggerChildren: 0.08, delayChildren: 0.12 } },
+  hidden: { opacity: 0, y: 32, transition: { duration: 0.2 } },
+  shown: (delay: number = 0) => ({ opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE, delay, staggerChildren: 0.08, delayChildren: delay + 0.15 } }),
 };
 const rowIn = {
   hidden: { opacity: 0, x: -14 },
-  shown: { opacity: 1, x: 0, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] as const } },
+  shown: { opacity: 1, x: 0, transition: { duration: 0.4, ease: EASE } },
 };
 const photoIn = {
   hidden: { scale: 1.08 },
-  shown: { scale: 1, transition: { duration: 0.9, ease: [0.22, 1, 0.36, 1] as const } },
+  shown: { scale: 1, transition: { duration: 0.9, ease: EASE } },
 };
 
 /** One row inside a day: an icon, what it is, a few facts, and its price or Book. */
@@ -316,22 +326,58 @@ function DayCard({
   addOns,
   onToggleAddOn,
   reduceMotion,
+  revealClockRef,
+  removedTransfers,
+  onToggleTransfer,
 }: {
   day: DayCardData;
   total: number;
   addOns: TransportAddOn[];
   onToggleAddOn?: (addOn: TransportAddOn) => void;
   reduceMotion: boolean;
+  revealClockRef: React.RefObject<number>;
+  removedTransfers: ReadonlySet<string>;
+  onToggleTransfer?: (ref: string) => void;
 }) {
+  // The <li> never moves, and is what is watched: watching the moving card
+  // made it flicker at the edge, its own movement pushing it in and out.
+  // Not once: leaving the view resets it, so it rises again on the way back.
+  const ref = useRef<HTMLLIElement>(null);
+  const [reveal, setReveal] = useState({ inView: false, delay: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        if (!entry.isIntersecting) return setReveal((r) => (r.inView ? { inView: false, delay: 0 } : r));
+        // Cards that come into view together rise one after another, from
+        // the first day down; a card scrolled to on its own starts at once.
+        const now = performance.now();
+        const start = Math.max(now, revealClockRef.current);
+        revealClockRef.current = start + 160;
+        setReveal({ inView: true, delay: (start - now) / 1000 });
+      },
+      { rootMargin: "0px 0px -12% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [revealClockRef]);
+  const { inView, delay } = reveal;
+  const showToggles = (onToggleAddOn && day.addOnKinds.length > 0) || (onToggleTransfer && day.transfers.length > 0);
+  const pill = (on: boolean) =>
+    `inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-[14px] font-medium transition-colors focus-visible:!rounded-full ${
+      on ? "bg-black text-white" : "border border-black/20 text-black/80 hover:border-black hover:text-black"
+    }`;
+
   return (
-    <motion.li
+    <li ref={ref} aria-label={day.number ? `Day ${day.number} of ${total}, ${longDate(day.date)}` : `Departure, ${longDate(day.date)}`}>
+    <motion.div
       variants={rise}
+      custom={delay}
       initial={reduceMotion ? false : "hidden"}
-      whileInView="shown"
-      // Not once: the cards rise again each time they scroll back into view.
-      viewport={{ once: false, amount: 0.15 }}
+      animate={reduceMotion || inView ? "shown" : "hidden"}
       className="rounded-[28px] bg-white border border-black/10 overflow-hidden md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]"
-      aria-label={day.number ? `Day ${day.number} of ${total}, ${longDate(day.date)}` : `Departure, ${longDate(day.date)}`}
     >
       {/* The photo fills its column but never sets the card's height. */}
       <div className="relative overflow-hidden h-48 sm:h-56 md:h-auto md:min-h-[280px]">
@@ -380,11 +426,24 @@ function DayCard({
           </ul>
         )}
 
-        {onToggleAddOn && (
+        {showToggles && (
           <motion.div variants={rowIn} className="mt-auto pt-1">
-            <p className="text-[14px] text-black/60 mb-2">Add transport for this day</p>
+            <p className="text-[14px] text-black/60 mb-2">Transport for this day</p>
             <div className="flex flex-wrap gap-2" role="group" aria-label={`Transport for ${longDate(day.date)}`}>
-              {day.addOnKinds.map((kind) => {
+              {onToggleTransfer &&
+                day.transfers.map((t) => {
+                  const on = !removedTransfers.has(t.ref);
+                  return (
+                    <button key={t.ref} type="button" aria-pressed={on} onClick={() => onToggleTransfer(t.ref)} className={pill(on)}>
+                      {on ? <Check size={16} aria-hidden="true" /> : <CarFront size={16} aria-hidden="true" />}
+                      Private driver
+                      <span className="sr-only">
+                        {" "}from {t.from} to {t.to}
+                      </span>
+                    </button>
+                  );
+                })}
+              {onToggleAddOn && day.addOnKinds.map((kind) => {
                 const on = addOns.some((a) => a.kind === kind && a.date === day.date);
                 const { text, icon: Icon } = ADD_ON[kind];
                 return (
@@ -393,9 +452,7 @@ function DayCard({
                     type="button"
                     aria-pressed={on}
                     onClick={() => onToggleAddOn({ kind, date: day.date })}
-                    className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-[14px] font-medium transition-colors focus-visible:!rounded-full ${
-                      on ? "bg-black text-white" : "border border-black/20 text-black/80 hover:border-black hover:text-black"
-                    }`}
+                    className={pill(on)}
                   >
                     {on ? <Check size={16} aria-hidden="true" /> : <Icon size={16} aria-hidden="true" />}
                     {text}
@@ -406,7 +463,8 @@ function DayCard({
           </motion.div>
         )}
       </div>
-    </motion.li>
+    </motion.div>
+    </li>
   );
 }
 
@@ -424,20 +482,35 @@ export default function PlanView({
   onRequest,
   addOns = [],
   onToggleAddOn,
+  removedTransfers = [],
+  onToggleTransfer,
 }: {
   plan: Plan;
   onRequest?: () => void;
   /** Transport add-ons chosen on the day cards; toggles show only with onToggleAddOn. */
   addOns?: TransportAddOn[];
   onToggleAddOn?: (addOn: TransportAddOn) => void;
+  /** Refs of the plan's drives the guest switched off; toggles show only with onToggleTransfer. */
+  removedTransfers?: string[];
+  onToggleTransfer?: (ref: string) => void;
 }) {
-  const { totals } = plan;
   const reduceMotion = useReducedMotion() ?? false;
+  const revealClockRef = useRef(0);
+  const removed = new Set(removedTransfers);
+  const kept = plan.transfers.filter((t) => !removed.has(t.ref));
+  // Drives the guest switched off come out of the totals too.
+  const removedEur = plan.transfers.filter((t) => removed.has(t.ref)).reduce((sum, t) => sum + (t.totalEur ?? 0), 0);
+  const totals = {
+    ...plan.totals,
+    transfersEur: plan.totals.transfersEur - removedEur,
+    totalEur: plan.totals.totalEur - removedEur,
+    hightunisEur: plan.totals.hightunisEur - removedEur,
+  };
   // Counted from the lines, so plans saved before onRequestCount still work.
-  const pendingCount = plan.transfers.filter((t) => t.totalEur === null).length;
+  const pendingCount = kept.filter((t) => t.totalEur === null).length;
   const travellers = plan.adults + plan.childrenAges.length;
   const sortedAddOns = [...addOns].sort((a, b) => a.date.localeCompare(b.date));
-  const { cards, unplaced } = dayCards(plan);
+  const { cards, unplaced } = dayCards(plan, removed);
   return (
     <div className="mt-4 rounded-[28px] bg-[#f4f4f2] p-4 md:p-7">
       <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[15px] text-black/70">
@@ -453,7 +526,17 @@ export default function PlanView({
       <section className="mt-6" aria-label="Day by day">
         <ol className="flex flex-col gap-5">
           {cards.map((day) => (
-            <DayCard key={day.key} day={day} total={plan.days.length} addOns={addOns} onToggleAddOn={onToggleAddOn} reduceMotion={reduceMotion} />
+            <DayCard
+              key={day.key}
+              day={day}
+              total={plan.days.length}
+              addOns={addOns}
+              onToggleAddOn={onToggleAddOn}
+              reduceMotion={reduceMotion}
+              revealClockRef={revealClockRef}
+              removedTransfers={removed}
+              onToggleTransfer={onToggleTransfer}
+            />
           ))}
         </ol>
       </section>
@@ -464,7 +547,7 @@ export default function PlanView({
             variants={rise}
             initial={reduceMotion ? false : "hidden"}
             whileInView="shown"
-            viewport={{ once: false, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.2 }}
             className="flex flex-col gap-2.5 rounded-[28px] bg-white border border-black/10 p-4 md:p-5"
           >
             {unplaced.map((item, i) => (
