@@ -380,6 +380,7 @@ test("ViatorProvider sends the key and dates, and explains an empty answer", asy
   const provider = new ViatorProvider("test-key", 1000, fetchImpl);
   const out = await provider.search({ ...djerba, viator_destination_id: "27430" }, [], { from: "2027-04-10", to: "2027-04-10" });
   assert.equal(calls.length, 1);
+  assert.match(calls[0]!.url, /target-lander=NONE/, "links open the tour's own page");
   assert.equal((calls[0]!.init.headers as Record<string, string>)["exp-api-key"], "test-key");
   assert.equal(JSON.parse(String(calls[0]!.init.body)).filtering.startDate, "2027-04-10");
   assert.equal(out.items.length, 0);

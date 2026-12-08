@@ -18,7 +18,10 @@ export interface ExperienceProvider {
 /** The days the guest is in the destination, YYYY-MM-DD, both inclusive. */
 export type ExperienceDates = { from: string; to: string };
 
-export const VIATOR_SEARCH_URL = "https://api.viator.com/partner/products/search";
+// target-lander=NONE: productUrl opens the tour's own viator.com page (still
+// with our pid and mcid), not Viator's affiliate landing page, which shows a
+// list of similar tours around the one the guest picked.
+export const VIATOR_SEARCH_URL = "https://api.viator.com/partner/products/search?target-lander=NONE";
 const TOP_N = 5;
 const PAGE = 50;
 
