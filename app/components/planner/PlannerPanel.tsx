@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ArrowUp, Check, ChevronDown, Square, X } from "lucide-react";
+import { ArrowUp, Globe2, Plane, Square, X } from "lucide-react";
 import { usePlannerChat, type ChatMessage } from "./usePlannerChat";
 import PlanView from "./PlanView";
 import EnquiryForm from "./EnquiryForm";
@@ -273,7 +273,6 @@ export default function PlannerPanel({
         >
         <header className="shrink-0 h-16 md:h-20 px-4 md:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <AiOrb size={30} busy={busy} />
             <h2 id={titleId} className="text-[15px] font-medium tracking-[-0.01em]">
               HighTunis concierge
             </h2>
@@ -484,88 +483,53 @@ function EmptyState({ onPick }: { onPick: (text: string) => void }) {
 }
 
 /** While the concierge works: what it is doing right now, said with a shimmer. */
-const THINKING = ["Reading your wishes…", "Sketching your route…", "Checking stays and prices…"];
+// What the guest reads while the concierge works: friendly, not the tool
+// calls behind it. One every couple of seconds, in this order.
+const THINKING = [
+  "Reading your wishes…",
+  "Sketching your route…",
+  "Looking for stays you will love…",
+  "Comparing hotels and prices…",
+  "Finding the best-rated tours…",
+  "Checking the drive between towns…",
+  "Matching each day to your pace…",
+  "Picking the places locals love…",
+  "Checking dates and availability…",
+  "Adding the finishing touches…",
+];
 
-function Thinking({ running, writing }: { running: string | undefined; writing: boolean }) {
+/** A small plane circling a globe: the concierge is planning a trip. */
+function TravelLoader() {
+  return (
+    <span aria-hidden="true" className="relative w-10 h-10 shrink-0 inline-flex items-center justify-center">
+      <span className="absolute inset-[3px] rounded-full border-[1.5px] border-dashed border-[#1f4fd1]/30" />
+      <Globe2 size={18} strokeWidth={1.75} className="text-[#1f4fd1]" />
+      <span className="ai-orbit absolute inset-0">
+        <Plane size={14} strokeWidth={2} className="absolute -top-[3px] left-1/2 -ml-[7px] rotate-45 text-[#1f4fd1] fill-[#1f4fd1]" />
+      </span>
+    </span>
+  );
+}
+
+function Thinking({ writing }: { writing: boolean }) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (running || writing) return;
-    const id = setInterval(() => setTick((t) => t + 1), 2600);
+    if (writing) return;
+    const id = setInterval(() => setTick((t) => t + 1), 2400);
     return () => clearInterval(id);
-  }, [running, writing]);
-  const status = running ? `${running}…` : writing ? "Writing your plan…" : THINKING[tick % THINKING.length]!;
+  }, [writing]);
+  // Past the last phrase, keep cycling the middle ones rather than restart.
+  const phrase = tick < THINKING.length ? THINKING[tick]! : THINKING[2 + ((tick - THINKING.length) % (THINKING.length - 3))]!;
+  const status = writing ? "Writing your plan…" : phrase;
   return (
     <div className="flex items-center gap-3 mb-3">
-      <AiOrb size={36} busy />
+      <TravelLoader />
       {/* Announced once, plainly; the moving line is for the eyes. */}
       <span className="sr-only">The concierge is working on your plan</span>
       <span key={status} aria-hidden="true" className="ai-shimmer ai-step-in text-[15px] font-medium">
         {status}
       </span>
     </div>
-  );
-}
-
-type Tool = Extract<ChatMessage, { role: "concierge" }>["tools"][number];
-
-function StepIcon({ status }: { status: Tool["status"] }) {
-  if (status === "done") return <Check size={14} strokeWidth={2.5} className="text-[#1f4fd1] shrink-0" aria-hidden="true" />;
-  return (
-    <span aria-hidden="true" className="w-3.5 flex justify-center shrink-0">
-      {status === "running" ? (
-        <span className="w-2 h-2 rounded-full bg-[#1f4fd1] animate-pulse" />
-      ) : (
-        <span className="w-2 h-[1.5px] rounded-full bg-black/30" />
-      )}
-    </span>
-  );
-}
-
-function StepList({ tools }: { tools: Tool[] }) {
-  return (
-    <ul className="flex flex-col gap-1.5">
-      {tools.map((t, i) => (
-        <li key={`${t.label}-${i}`} className={`ai-step-in flex items-center gap-2 text-[13px] ${t.status === "failed" ? "text-black/35" : "text-black/60"}`}>
-          <StepIcon status={t.status} />
-          <span>{t.label}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** How many finished steps show under the status line while it works. */
-const RECENT_STEPS = 3;
-
-/**
- * What the concierge looked at. While it works: the last few finished
- * steps under the status line. Once done: one line that opens into the list.
- * A source that did not answer is simply muted; the reply already says when
- * HighTunis will arrange that part.
- */
-function Steps({ tools, done }: { tools: Tool[]; done: boolean }) {
-  const finished = tools.filter((t) => t.status !== "running");
-  if (finished.length === 0) return null;
-  if (!done) {
-    const hidden = finished.length - RECENT_STEPS;
-    return (
-      <div className="mb-3 pl-[48px] flex flex-col gap-1.5">
-        {hidden > 0 && <p className="text-[12px] text-black/40">+{hidden} more</p>}
-        <StepList tools={finished.slice(-RECENT_STEPS)} />
-      </div>
-    );
-  }
-  return (
-    <details className="group mb-3">
-      <summary className="inline-flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded-full text-[13px] text-black/55 hover:text-black transition-colors focus-visible:!rounded-full">
-        <Check size={14} strokeWidth={2.5} className="text-[#1f4fd1]" aria-hidden="true" />
-        Checked {finished.length} source{finished.length === 1 ? "" : "s"}
-        <ChevronDown size={14} className="transition-transform group-open:rotate-180" aria-hidden="true" />
-      </summary>
-      <div className="mt-2 pl-1">
-        <StepList tools={finished} />
-      </div>
-    </details>
   );
 }
 
@@ -629,8 +593,7 @@ function ConciergeMessage({
   removedTransfers: string[];
   onToggleTransfer: (ref: string) => void;
 }) {
-  const { text, tools, plan, error, done } = message;
-  const running = [...tools].reverse().find((t) => t.status === "running")?.label;
+  const { text, plan, error, done } = message;
 
   return (
     <div className="flex flex-col">
@@ -641,11 +604,8 @@ function ConciergeMessage({
             Concierge
           </p>
         ) : (
-          <Thinking running={running} writing={!!text} />
+          <Thinking writing={!!text} />
         )}
-
-        {/* While working, the running step is the shimmer line. */}
-        <Steps tools={tools} done={done} />
 
         {text && <ReplyText text={text} />}
       </div>
