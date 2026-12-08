@@ -197,6 +197,31 @@ h1, h2, h3, h4, h5, h6 {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 
+/* The same glass over the planner's white chat (its header controls and
+   composer): a white tint instead of a dimming layer, and a lighter shadow,
+   as Apple lightens glass shadows over plain light backgrounds. */
+.lg-pane.lg-light {
+  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.22), 0 2px 8px -4px rgba(0, 0, 0, 0.1);
+}
+
+/* Scroll edge effect: where the chat scrolls under its floating header and
+   composer, it softens and fades into the page so the glass stays legible. */
+.scroll-edge-top,
+.scroll-edge-bottom {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.scroll-edge-top {
+  background: linear-gradient(to bottom, #fff 0%, rgba(255, 255, 255, 0.85) 50%, rgba(255, 255, 255, 0));
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+.scroll-edge-bottom {
+  background: linear-gradient(to top, #fff 0%, rgba(255, 255, 255, 0.85) 45%, rgba(255, 255, 255, 0));
+  -webkit-mask-image: linear-gradient(to top, #000 50%, transparent);
+  mask-image: linear-gradient(to top, #000 50%, transparent);
+}
+
 /* Text on the glass: the system face (SF on Apple devices), as Apple
    draws text on its glass, falling back to the site's own sans. */
 .font-system {

@@ -13,7 +13,7 @@ import { usePlanner } from "@/app/components/planner/PlannerProvider";
 import { PLANNER_PROMPTS } from "@/app/components/planner/examples";
 import { useTypewriter } from "@/app/components/planner/useTypewriter";
 import { wordmarkFont } from "@/app/fonts";
-import GlassLens, { useLensSupport } from "./GlassLens";
+import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
 
 /*
  * The hero is two layers with the same layout: the HIGHTUNIS wordmark, and

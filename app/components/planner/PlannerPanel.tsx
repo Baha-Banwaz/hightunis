@@ -7,13 +7,41 @@ import PlanView from "./PlanView";
 import EnquiryForm from "./EnquiryForm";
 import AiOrb from "./AiOrb";
 import type { PlannerOrigin } from "./PlannerProvider";
-import { PLANNER_EXAMPLES, PLANNER_PROMPTS, PLANNER_REFINEMENTS } from "./examples";
+import { PLANNER_PROMPTS } from "./examples";
+import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
 import { useTypewriter } from "./useTypewriter";
 import type { TransportAddOn } from "@/lib/planner/types";
 
-const label = "text-[10px] font-bold uppercase tracking-[2px]";
-const chip =
-  "rounded-full border border-black/12 bg-white px-4 py-2 text-[13px] font-medium text-black/80 hover:bg-black hover:text-white hover:border-black transition-colors disabled:opacity-40 disabled:pointer-events-none focus-visible:!rounded-full";
+/** A secondary button in the conversation: a grey capsule. */
+const secondary =
+  "inline-flex items-center h-10 rounded-full bg-black/[0.06] px-4 text-[14px] font-semibold hover:bg-black/[0.1] transition-colors focus-visible:!rounded-full";
+
+/*
+ * Liquid Glass is for the functional layer only: the header's controls and
+ * the composer float over the conversation, which scrolls beneath them, and
+ * are the only glass here. Each is built from sibling layers, never glass on
+ * glass: the frosted pane (bent by the SVG lens in Chromium), a white tint,
+ * the edge where there is no lens, and the specular rim. Inside, the one
+ * primary action (send) is a filled capsule, not more glass.
+ */
+const COMPOSER_RADIUS = 30;
+const COMPOSER_LENS = "planner-composer-lens";
+const COMPOSER_LENS_FILTER = `url(#${COMPOSER_LENS}) blur(10px) saturate(180%) brightness(1.04)`;
+
+function GlassLayers({ lens, lensFilter, className }: { lens: boolean; lensFilter?: string; className: string }) {
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        className={`lg-pane lg-light absolute inset-0 ${className}`}
+        style={lens && lensFilter ? { backdropFilter: lensFilter, WebkitBackdropFilter: lensFilter } : undefined}
+      />
+      <div aria-hidden="true" className={`absolute inset-0 bg-white/55 ${className}`} />
+      {!(lens && lensFilter) && <div aria-hidden="true" className={`lg-edge absolute inset-0 ${className}`} />}
+      <div aria-hidden="true" className={`lg-rim absolute inset-0 ${className}`} />
+    </>
+  );
+}
 
 /** The model is asked for plain prose; strip the odd **bold** if it slips through. */
 const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "");
@@ -54,6 +82,19 @@ export default function PlannerPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const lens = useLensSupport();
+  // The conversation scrolls under the composer; its last line stops above it.
+  const [dockHeight, setDockHeight] = useState(140);
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setDockHeight(el.offsetHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const handledRequest = useRef(0);
   const stickToBottom = useRef(true);
 
@@ -118,7 +159,7 @@ export default function PlannerPanel({
     [busy, send],
   );
 
-  // A prefill from the hero bar or a chip: sent once, as the guest's message.
+  // A prefill from the hero bar: sent once, as the guest's message.
   useEffect(() => {
     if (!isOpen || !request || request.id === handledRequest.current) return;
     handledRequest.current = request.id;
@@ -191,7 +232,9 @@ export default function PlannerPanel({
       if (start) {
         scrolledToPlan.current = latestPlanId;
         stickToBottom.current = false;
-        const top = start.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16;
+        // Clear of the floating header.
+        const clear = (headerRef.current?.offsetHeight ?? 64) + 8;
+        const top = start.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - clear;
         const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         el.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
         return;
@@ -254,7 +297,7 @@ export default function PlannerPanel({
         style={{ clipPath, WebkitClipPath: clipPath }}
         // Opening, the shape first jumps to the opener's (no transition),
         // then grows from there.
-        className={`fixed inset-0 z-[90] ease-[cubic-bezier(0.65,0,0.35,1)] ${
+        className={`font-system fixed inset-0 z-[90] ease-[cubic-bezier(0.65,0,0.35,1)] ${
           full ? "bg-white" : "bg-black"
         } ${
           isOpen && !full
@@ -267,44 +310,10 @@ export default function PlannerPanel({
         {/* The chat itself fades in once the shape has mostly grown, and out
             first when it shrinks. */}
         <div
-          className={`h-full flex flex-col transition-opacity ${
+          className={`relative h-full transition-opacity ${
             full ? "opacity-100 duration-300 delay-300" : "opacity-0 duration-150"
           }`}
         >
-        <header className="shrink-0 h-16 md:h-20 px-4 md:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <h2 id={titleId} className="text-[15px] font-medium tracking-[-0.01em]">
-              HighTunis concierge
-            </h2>
-          </div>
-          <div className="flex items-center gap-2">
-            {messages.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  reset();
-                  setEnquiryOpen(false);
-                  setDraft("");
-                  inputRef.current?.focus();
-                }}
-                className="h-10 rounded-full border border-black/12 px-4 text-[13px] font-medium hover:bg-black hover:text-white hover:border-black transition-colors focus-visible:!rounded-full"
-              >
-                New plan
-              </button>
-            )}
-            <button
-              type="button"
-              // detail 0: activated with Enter or Space, not a pointer.
-              onClick={(e) => minimise(e.detail === 0)}
-              aria-label="Minimise the trip planner"
-              title="Minimise. Your conversation stays."
-              className="w-10 h-10 rounded-full bg-black/[0.06] flex items-center justify-center hover:bg-black hover:text-white transition-colors focus-visible:!rounded-full"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-        </header>
-
         <div
           ref={scrollRef}
           onScroll={onScroll}
@@ -312,17 +321,20 @@ export default function PlannerPanel({
           aria-live="polite"
           aria-busy={busy}
           aria-label="Conversation with the HighTunis concierge"
-          className="flex-1 overflow-y-auto overscroll-contain"
+          className="absolute inset-0 overflow-y-auto overscroll-contain"
         >
-          <div className="mx-auto w-full max-w-[1120px] min-h-full px-5 md:px-8 py-6 flex flex-col">
+          <div
+            className="mx-auto w-full max-w-[1120px] min-h-full px-4 md:px-8 pt-20 md:pt-24 flex flex-col"
+            style={{ paddingBottom: dockHeight + 16 }}
+          >
             {messages.length === 0 ? (
-              <EmptyState onPick={(t) => submit(t)} />
+              <EmptyState />
             ) : (
-              <div className="flex flex-col gap-7">
+              <div className="flex flex-col gap-8">
                 {messages.map((m) =>
                   m.role === "guest" ? (
                     <div key={m.id} className={`${NARROW} flex justify-end`}>
-                      <div className="max-w-[85%] rounded-[22px] rounded-br-md bg-black text-white px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap">
+                      <div className="max-w-[85%] rounded-[22px] rounded-br-[8px] bg-black text-white px-4 py-2.5 text-[16px] leading-[1.45] whitespace-pre-wrap">
                         {m.text}
                       </div>
                     </div>
@@ -364,65 +376,105 @@ export default function PlannerPanel({
           </div>
         </div>
 
-        <div className="shrink-0 px-4 md:px-8 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className={NARROW}>
-            {latestPlan && !busy && (
-              <div className="flex gap-2 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Refine the plan">
-                {PLANNER_REFINEMENTS.map((r) => (
-                  <button key={r} type="button" onClick={() => submit(r)} className={`${chip} whitespace-nowrap shrink-0`}>
-                    {r}
+        {/* The header floats over the conversation, which softens beneath it. */}
+        <header
+          ref={headerRef}
+          className="absolute inset-x-0 top-0 z-10 h-16 md:h-20 px-4 md:px-8 flex items-center justify-between gap-4 pointer-events-none"
+        >
+          <div aria-hidden="true" className="scroll-edge-top absolute inset-x-0 top-0 -bottom-5" />
+          <h2 id={titleId} className="relative text-[17px] font-semibold tracking-[-0.022em]">
+            HighTunis concierge
+          </h2>
+          {/* One glass capsule holds the header's controls, as Apple groups toolbar items. */}
+          <div className="relative h-11 rounded-full pointer-events-auto">
+            <GlassLayers lens={false} className="rounded-full" />
+            <div className="relative h-full flex items-center">
+              {messages.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      reset();
+                      setEnquiryOpen(false);
+                      setDraft("");
+                      inputRef.current?.focus();
+                    }}
+                    className="h-11 rounded-full pl-[18px] pr-3.5 text-[15px] font-medium tracking-[-0.01em] hover:bg-black/[0.05] transition-colors focus-visible:!rounded-full"
+                  >
+                    New plan
                   </button>
-                ))}
-              </div>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                submit(draft);
-              }}
-              className="flex items-end gap-2 rounded-[28px] border border-black/10 bg-white pl-2.5 pr-2 py-2 shadow-[0_12px_40px_-14px_rgba(0,0,0,0.28)] transition-colors has-[textarea:focus-visible]:border-black"
-            >
-              <AiOrb size={38} busy={busy} className="self-center" />
-              <label htmlFor={inputId} className="sr-only">
-                {latestPlan ? "Refine your plan" : "Your dates and what you would love to do"}
-              </label>
-              <textarea
-                id={inputId}
-                ref={inputRef}
-                rows={1}
-                value={draft}
-                maxLength={2000}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    submit(draft);
-                  }
-                }}
-                placeholder={latestPlan ? "Refine: “cheaper”, “one more night in Tozeur”…" : prompt}
-                className="flex-1 min-w-0 self-center resize-none bg-transparent px-1 py-2 text-[16px] leading-snug max-h-40 [field-sizing:content] placeholder:text-black/40 focus-visible:!outline-none focus-visible:!shadow-none"
-              />
-              {busy ? (
-                <button
-                  type="button"
-                  onClick={stop}
-                  aria-label="Stop"
-                  className="shrink-0 w-11 h-11 rounded-full border border-black/15 flex items-center justify-center hover:bg-black hover:text-white transition-colors focus-visible:!rounded-full"
-                >
-                  <Square size={14} fill="currentColor" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!draft.trim()}
-                  aria-label="Send"
-                  className="shrink-0 w-11 h-11 rounded-full bg-black text-white flex items-center justify-center hover:bg-black/80 transition-colors disabled:opacity-25 focus-visible:!rounded-full"
-                >
-                  <ArrowUp size={20} strokeWidth={2.25} aria-hidden="true" />
-                </button>
+                  <span aria-hidden="true" className="w-px h-5 bg-black/10" />
+                </>
               )}
-            </form>
-            <p className="mt-2 text-center text-[11px] text-black/45 leading-snug">
+              <button
+                type="button"
+                // detail 0: activated with Enter or Space, not a pointer.
+                onClick={(e) => minimise(e.detail === 0)}
+                aria-label="Minimise the trip planner"
+                title="Minimise. Your conversation stays."
+                className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-black/[0.05] transition-colors focus-visible:!rounded-full"
+              >
+                <X size={19} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* The composer floats too: content scrolls on under the glass. */}
+        <div ref={dockRef} className="absolute inset-x-0 bottom-0 z-10 px-3 md:px-8 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none">
+          <div aria-hidden="true" className="scroll-edge-bottom absolute inset-x-0 bottom-0 top-8" />
+          <div className={`${NARROW} relative`}>
+            <div ref={composerRef} className="relative pointer-events-auto" style={{ borderRadius: COMPOSER_RADIUS }}>
+              <GlassLens id={COMPOSER_LENS} target={composerRef} enabled={lens} radius={COMPOSER_RADIUS} />
+              <GlassLayers lens={lens} lensFilter={COMPOSER_LENS_FILTER} className="rounded-[30px]" />
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submit(draft);
+                }}
+                className="relative flex items-end gap-2 pl-5 pr-2 py-2"
+              >
+                <label htmlFor={inputId} className="sr-only">
+                  {latestPlan ? "Refine your plan" : "Your dates and what you would love to do"}
+                </label>
+                <textarea
+                  id={inputId}
+                  ref={inputRef}
+                  rows={1}
+                  value={draft}
+                  maxLength={2000}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      submit(draft);
+                    }
+                  }}
+                  placeholder={latestPlan ? "Ask for a change…" : prompt}
+                  className="flex-1 min-w-0 self-center resize-none bg-transparent py-2.5 text-[17px] leading-[1.35] tracking-[-0.02em] max-h-40 [field-sizing:content] placeholder:text-black/45 focus-visible:!outline-none focus-visible:!shadow-none"
+                />
+                {busy ? (
+                  <button
+                    type="button"
+                    onClick={stop}
+                    aria-label="Stop"
+                    className="shrink-0 w-11 h-11 rounded-full bg-black text-white flex items-center justify-center hover:bg-black/80 active:scale-95 transition focus-visible:!rounded-full"
+                  >
+                    <Square size={13} fill="currentColor" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!draft.trim()}
+                    aria-label="Send"
+                    className="shrink-0 w-11 h-11 rounded-full bg-black text-white flex items-center justify-center hover:bg-black/80 active:scale-95 transition disabled:bg-black/[0.12] disabled:text-white focus-visible:!rounded-full"
+                  >
+                    <ArrowUp size={20} strokeWidth={2.4} aria-hidden="true" />
+                  </button>
+                )}
+              </form>
+            </div>
+            <p className="relative mt-2 text-center text-[11px] text-black/45 leading-snug">
               AI concierge. Prices are indicative until HighTunis confirms them.
             </p>
           </div>
@@ -459,25 +511,14 @@ export default function PlannerPanel({
   );
 }
 
-function EmptyState({ onPick }: { onPick: (text: string) => void }) {
+function EmptyState() {
   return (
     <div className="my-auto py-10 flex flex-col items-center text-center">
-      <AiOrb size={72} />
-      <p className={`${label} mt-6 text-black/50`}>The HighTunis concierge</p>
-      <p className="mt-3 text-[28px] md:text-[40px] font-medium tracking-[-0.03em] leading-[1.05]">Where would you like to go?</p>
-      <p className="mt-4 max-w-[30rem] text-[15px] text-black/60 leading-relaxed">
+      <p className="text-[34px] md:text-[48px] font-semibold tracking-[-0.035em] leading-[1.05]">Where would you like to go?</p>
+      <p className="mt-4 max-w-[32rem] text-[17px] text-black/55 leading-[1.5] tracking-[-0.01em]">
         Tell us when you are coming and what you would love to see and do. We come back with a day-by-day plan, our own villas and dars first, with
         indicative prices you can refine. Nothing is booked until you ask us to.
       </p>
-      <ul className="mt-8 flex flex-wrap justify-center gap-2">
-        {PLANNER_EXAMPLES.map((ex) => (
-          <li key={ex}>
-            <button type="button" onClick={() => onPick(ex)} className={chip}>
-              {ex}
-            </button>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
@@ -540,7 +581,7 @@ function Thinking({ writing }: { writing: boolean }) {
 function ReplyText({ text }: { text: string }) {
   const bullet = /^\s*[-•]\s+/;
   return (
-    <div className="text-[16px] leading-relaxed flex flex-col gap-3">
+    <div className="text-[17px] leading-[1.55] tracking-[-0.012em] text-black/90 flex flex-col gap-3">
       {plain(text)
         .split(/\n{2,}/)
         .filter((block) => block.trim())
@@ -599,10 +640,7 @@ function ConciergeMessage({
     <div className="flex flex-col">
       <div className={NARROW}>
         {done ? (
-          <p className={`${label} text-black/45 mb-2 flex items-center gap-2`}>
-            <AiOrb size={16} />
-            Concierge
-          </p>
+          <p className="mb-1.5 text-[13px] font-semibold text-black/45">Concierge</p>
         ) : (
           <Thinking writing={!!text} />
         )}
@@ -624,7 +662,7 @@ function ConciergeMessage({
             removedTransfers={removedTransfers}
             onToggleTransfer={onToggleTransfer}
           />
-          {requestSlot && <div className="w-full max-w-[760px]">{requestSlot}</div>}
+          {requestSlot && <div className={NARROW}>{requestSlot}</div>}
         </>
       )}
 
@@ -632,10 +670,10 @@ function ConciergeMessage({
         {plan && !onRequest && <p className="mt-3 text-xs text-black/50">An earlier version of your plan. The latest is below.</p>}
 
         {error && (
-          <div role="alert" className="mt-3 rounded-2xl border border-black/15 px-4 py-3">
-            <p className="text-sm">{error.message}</p>
+          <div role="alert" className="mt-3 rounded-[20px] bg-[#f5f5f7] px-5 py-4">
+            <p className="text-[15px]">{error.message}</p>
             {error.retryable && onRetry && (
-              <button type="button" onClick={onRetry} className={`${chip} mt-3`}>
+              <button type="button" onClick={onRetry} className={`${secondary} mt-3`}>
                 Try again
               </button>
             )}

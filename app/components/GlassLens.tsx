@@ -3,7 +3,7 @@
 import { useEffect, useState, type RefObject } from "react";
 
 /*
- * Lensing for a capsule of glass. Liquid Glass "bends and concentrates light
+ * Lensing for a capsule (or rounded rectangle) of glass. Liquid Glass "bends and concentrates light
  * from the content behind it instead of scattering it like a blur": near its
  * rim, what is behind the glass is pulled in and magnified, as through the
  * edge of a lens.
@@ -22,27 +22,30 @@ import { useEffect, useState, type RefObject } from "react";
 const BEZEL = 20; // px of rim that bends light
 export const LENS_SCALE = 56; // largest offset, in px, is half of this
 
-function capsuleMap(width: number, height: number): string {
+function capsuleMap(width: number, height: number, radius = height / 2): string {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return "";
   const image = ctx.createImageData(width, height);
-  const r = height / 2;
+  // A capsule, or a rounded rectangle when the shape is taller than its radius.
+  const r = Math.min(radius, height / 2, width / 2);
+  const bezel = Math.min(BEZEL, r * 0.8);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      // Distance to the capsule's centre line, then to its rim.
+      // Distance to the shape's inner rectangle, then to its rim.
       const cx = Math.min(Math.max(x + 0.5, r), width - r);
+      const cy = Math.min(Math.max(y + 0.5, r), height - r);
       const vx = x + 0.5 - cx;
-      const vy = y + 0.5 - r;
+      const vy = y + 0.5 - cy;
       const len = Math.hypot(vx, vy) || 1;
       const toRim = r - len;
       let dx = 0;
       let dy = 0;
-      if (toRim >= 0 && toRim < BEZEL) {
+      if (toRim >= 0 && toRim < bezel) {
         // Strongest at the rim, easing to nothing at the bezel's inner edge.
-        const s = (1 - toRim / BEZEL) ** 2;
+        const s = (1 - toRim / bezel) ** 2;
         dx = (-vx / len) * s;
         dy = (-vy / len) * s;
       }
@@ -70,7 +73,18 @@ export function useLensSupport(): boolean {
 }
 
 /** The SVG filter, redrawn whenever the element changes size. */
-export default function GlassLens({ id, target, enabled }: { id: string; target: RefObject<HTMLElement | null>; enabled: boolean }) {
+export default function GlassLens({
+  id,
+  target,
+  enabled,
+  radius,
+}: {
+  id: string;
+  target: RefObject<HTMLElement | null>;
+  enabled: boolean;
+  /** Corner radius in px; a capsule when left out. */
+  radius?: number;
+}) {
   const [map, setMap] = useState<{ href: string; width: number; height: number } | null>(null);
 
   useEffect(() => {
@@ -79,13 +93,13 @@ export default function GlassLens({ id, target, enabled }: { id: string; target:
     const draw = () => {
       const width = Math.round(el.offsetWidth);
       const height = Math.round(el.offsetHeight);
-      if (width > 0 && height > 0) setMap({ href: capsuleMap(width, height), width, height });
+      if (width > 0 && height > 0) setMap({ href: capsuleMap(width, height, radius), width, height });
     };
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [enabled, target]);
+  }, [enabled, target, radius]);
 
   if (!enabled || !map) return null;
   return (
