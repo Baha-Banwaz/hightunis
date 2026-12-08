@@ -1,8 +1,10 @@
 // Experiences, behind a provider interface so Viator can be swapped or joined
 // by another source without touching the planner.
 //
-// Viator is not approved yet. Without VIATOR_API_KEY the planner gets an
-// empty list and a note, and carries on with stays and transfers.
+// Viator (affiliate, Full Access): guests book and pay on viator.com through
+// each product's productUrl, which carries the HighTunis partner id. Without
+// VIATOR_API_KEY the planner gets an empty list and a note, and carries on
+// with stays and transfers.
 
 import type { Destination } from "./types.ts";
 import type { ExperienceItem } from "./ledger.ts";
@@ -10,11 +12,54 @@ import { roundEur } from "./geo.ts";
 
 export interface ExperienceProvider {
   readonly name: string;
-  search(destination: Destination, interests: string[]): Promise<{ items: ExperienceItem[]; note?: string }>;
+  search(destination: Destination, interests: string[], dates?: ExperienceDates): Promise<{ items: ExperienceItem[]; note?: string }>;
 }
+
+/** The days the guest is in the destination, YYYY-MM-DD, both inclusive. */
+export type ExperienceDates = { from: string; to: string };
 
 export const VIATOR_SEARCH_URL = "https://api.viator.com/partner/products/search";
 const TOP_N = 5;
+const PAGE = 50;
+
+/**
+ * Viator's destinations in Tunisia (the country and every city under it, from
+ * /destinations). Its destination filter also matches products that merely
+ * list a place, so a Delhi tour can come back for Djerba; a product is kept
+ * only when its primary destination is one of these.
+ */
+export const VIATOR_TUNISIA_IDS = new Set(["4393", "4394", "4457", "4466", "24335", "27430", "30157", "50631", "50632"]);
+
+/** Viator tag "Transportation Rentals" (scooters, cars): not an experience. */
+const RENTAL_TAG = 21751;
+
+/**
+ * Transfers are priced by HighTunis itself (quote_transfer). Suppliers tag day
+ * tours with transfer tags too, so the title decides; "with private transfer"
+ * or "transfers included" is a tour with pickup and stays.
+ */
+function isTransferOrRental(title: string, tags: unknown[]): boolean {
+  if (tags.includes(RENTAL_TAG)) return true;
+  if (!/\b(transfers?|transfert|shuttle)\b/i.test(title)) return false;
+  return !/\bwith\b.*\btransfers?\b|\btransfers? included\b/i.test(title);
+}
+
+/**
+ * Rating pulled toward a prior by the number of reviews, so a single 5-star
+ * review does not outrank 4.8 from 300 travellers.
+ */
+function weightedRating(rating: number | null, reviews: number | null): number {
+  const PRIOR = 4.4;
+  const WEIGHT = 10;
+  const n = reviews ?? 0;
+  return ((rating ?? PRIOR) * n + PRIOR * WEIGHT) / (n + WEIGHT);
+}
+
+function primaryDestination(p: Json): string | null {
+  const primary = arr(p.destinations).map(obj).find((d) => d?.primary) ?? obj(arr(p.destinations)[0]);
+  const ref = primary?.ref;
+  return typeof ref === "string" || typeof ref === "number" ? String(ref) : null;
+}
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | undefined => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : undefined);
@@ -50,11 +95,16 @@ function photoOf(product: Json): string | null {
   return fit.url as string;
 }
 
-/** Parses /products/search and floats products matching the guest's interests up. */
+/**
+ * Parses /products/search: keeps day experiences in Tunisia, then ranks by
+ * the guest's interests and a review-weighted rating.
+ */
 export function parseViatorProducts(json: unknown, destination: Destination, interests: string[]): ExperienceItem[] {
   const words = interests
     .flatMap((i) => i.toLowerCase().split(/[^a-z]+/))
     .filter((w) => w.length > 3);
+  const allowed = new Set(VIATOR_TUNISIA_IDS);
+  if (destination.viator_destination_id) allowed.add(destination.viator_destination_id);
 
   const items = arr(obj(json)?.products)
     .map(obj)
@@ -65,7 +115,12 @@ export function parseViatorProducts(json: unknown, destination: Destination, int
       const url = typeof p.productUrl === "string" && /^https:\/\//.test(p.productUrl) ? p.productUrl : null;
       const fromPrice = num(obj(obj(p.pricing)?.summary)?.fromPrice);
       if (!code || !title || !url || fromPrice === null) return null;
+      const where = primaryDestination(p);
+      if (!where || !allowed.has(where)) return null;
+      if (isTransferOrRental(title, arr(p.tags))) return null;
       const reviews = obj(p.reviews);
+      const rating = num(reviews?.combinedAverageRating);
+      const count = num(reviews?.totalReviews);
       const haystack = `${title} ${typeof p.description === "string" ? p.description : ""}`.toLowerCase();
       const matches = words.filter((w) => haystack.includes(w)).length;
       const item: ExperienceItem = {
@@ -74,20 +129,34 @@ export function parseViatorProducts(json: unknown, destination: Destination, int
         title,
         destination: destination.slug,
         fromPriceEur: roundEur(fromPrice),
-        rating: num(reviews?.combinedAverageRating),
-        reviews: num(reviews?.totalReviews),
+        rating: rating === null ? null : Math.round(rating * 10) / 10,
+        reviews: count,
         duration: durationOf(obj(p.duration)),
         photo: photoOf(p),
         url,
       };
-      return { item, matches };
+      return { item, matches, score: weightedRating(rating, count) };
     })
-    .filter((x): x is { item: ExperienceItem; matches: number } => !!x);
+    .filter((x): x is { item: ExperienceItem; matches: number; score: number } => !!x);
 
-  // Viator already sorted by traveler rating; a stable sort on interest
-  // matches keeps that order within each group.
-  items.sort((a, b) => b.matches - a.matches);
+  items.sort((a, b) => b.matches - a.matches || b.score - a.score);
   return items.slice(0, TOP_N).map((x) => x.item);
+}
+
+/** The /products/search request: day experiences of 1 to 12 hours, rated 4+. */
+export function viatorSearchBody(viatorDestinationId: string, dates?: ExperienceDates) {
+  return {
+    filtering: {
+      destination: viatorDestinationId,
+      durationInMinutes: { from: 60, to: 720 },
+      rating: { from: 4, to: 5 },
+      ...(dates ? { startDate: dates.from, endDate: dates.to } : {}),
+    },
+    // Viator's own order (it favours products that sell); ours is applied on top.
+    sorting: { sort: "DEFAULT" },
+    pagination: { start: 1, count: PAGE },
+    currency: "EUR",
+  };
 }
 
 export class ViatorProvider implements ExperienceProvider {
@@ -102,7 +171,7 @@ export class ViatorProvider implements ExperienceProvider {
     this.fetchImpl = fetchImpl;
   }
 
-  async search(destination: Destination, interests: string[]) {
+  async search(destination: Destination, interests: string[], dates?: ExperienceDates) {
     if (!destination.viator_destination_id) {
       return { items: [], note: `Experiences are not set up for ${destination.name} yet.` };
     }
@@ -114,16 +183,20 @@ export class ViatorProvider implements ExperienceProvider {
         "Accept-Language": "en-US",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        filtering: { destination: destination.viator_destination_id },
-        sorting: { sort: "TRAVELER_RATING", order: "DESCENDING" },
-        pagination: { start: 1, count: 30 },
-        currency: "EUR",
-      }),
+      body: JSON.stringify(viatorSearchBody(destination.viator_destination_id, dates)),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) throw new Error(`Viator answered ${res.status}`);
-    return { items: parseViatorProducts(await res.json(), destination, interests) };
+    const items = parseViatorProducts(await res.json(), destination, interests);
+    if (items.length === 0) {
+      return {
+        items,
+        note: dates
+          ? `No well-rated experiences in ${destination.name} run on these dates. Suggest activities without prices; HighTunis can arrange them on request.`
+          : `No well-rated experiences found in ${destination.name}. Suggest activities without prices; HighTunis can arrange them on request.`,
+      };
+    }
+    return { items };
   }
 }
 

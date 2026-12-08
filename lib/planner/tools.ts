@@ -9,7 +9,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Destination, Plan } from "./types.ts";
 import type { Ledger, LedgerItem, ToolPayload } from "./ledger.ts";
 import { findDestination } from "./destinations-seed.ts";
-import { checkStayDates } from "./geo.ts";
+import { checkExperienceDates, checkStayDates } from "./geo.ts";
 import { parseMarginPercent, searchHotels, SupplierError } from "./liteapi.ts";
 import { experienceProviderFromEnv } from "./experiences.ts";
 import { loadDestinations, quoteTransferBetween, searchPartnerStays } from "./data.ts";
@@ -64,12 +64,14 @@ const BASE_TOOLS: Tool[] = [
   {
     name: "search_experiences",
     description:
-      "Search bookable experiences (tours, excursions, activities) in one destination, best rated first. May return nothing while experiences are not set up; then plan activities without prices.",
+      "Search bookable day experiences (tours, excursions, activities of 1-12 hours) in one destination, best matches first. Pass the days the guest spends there as from/to so only experiences running then come back. May return nothing; then plan activities without prices.",
     input_schema: {
       type: "object",
       properties: {
         destination: destinationProp,
         interests: { type: "array", items: { type: "string" }, description: "e.g. ['desert', 'food', 'history']" },
+        from: { type: "string", description: "First day in the destination, YYYY-MM-DD" },
+        to: { type: "string", description: "Last day in the destination, YYYY-MM-DD (the same as from for one day)" },
       },
       required: ["destination", "interests"],
     },
@@ -125,7 +127,12 @@ const inputs = {
     style: z.enum(["any", "boutique", "resort", "guesthouse_dar_villa"]).default("any"),
     wishes: z.string().max(200).optional(),
   }),
-  search_experiences: z.object({ destination: slug, interests: z.array(z.string().max(60)).max(10).default([]) }),
+  search_experiences: z.object({
+    destination: slug,
+    interests: z.array(z.string().max(60)).max(10).default([]),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+  }),
   quote_transfer: z.object({ from: slug, to: slug, guests: z.number().int().min(1).max(30) }),
 };
 
@@ -266,7 +273,11 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         if (!parsed.success) return failure(label, `Invalid input: ${parsed.error.issues[0]?.message ?? "check the fields"}`);
         const dest = findDestination(destinations, parsed.data.destination);
         if (!dest) return unknownDestination(parsed.data.destination);
-        const { items, note } = await experienceProviderFromEnv(ctx.env).search(dest, parsed.data.interests);
+        const { from, to } = parsed.data;
+        const dateError = checkExperienceDates(from, to, ctx.today);
+        if (dateError) return failure(label, dateError);
+        const dates = from ? { from, to: to ?? from } : undefined;
+        const { items, note } = await experienceProviderFromEnv(ctx.env).search(dest, parsed.data.interests, dates);
         remember(ctx.ledger, items);
         return {
           content: payload({ source: "experiences", results: items, note: note ?? (items.length ? "fromPriceEur is per person." : undefined) }),
