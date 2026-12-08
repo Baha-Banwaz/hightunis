@@ -65,7 +65,8 @@ export default function Navbar() {
           needsDarkTheme ? "bg-white text-black border-b border-black" : "bg-transparent text-white"
         }`}
       >
-        <div className="flex items-center justify-between px-6 lg:px-12 h-24">
+        {/* Comes in last in the homepage hero's first-visit entrance (globals.css). */}
+        <div className="hero-fade [--d:1.4s] flex items-center justify-between px-6 lg:px-12 h-24">
           <Link href="/" className="flex-shrink-0 z-50">
             <Image
               src={logoSrc}

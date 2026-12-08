@@ -39,6 +39,11 @@ const toInk = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba
 // A soft shade keeps the white line readable on the photo, gone by the time it is black.
 const toInkShadow = transform([TURN_START, 0.15], ["0 1px 14px rgba(0, 0, 0, 0.55)", "0 1px 14px rgba(0, 0, 0, 0)"]);
 
+// The bar's entrance on the first visit (globals.css): each glass layer rises
+// on its own, together, since a parent fading would stop the glass from
+// seeing the photo behind it.
+const RISE = "hero-rise-glass [--d:1.05s]";
+
 export default function HeroPlannerBar({ progress }: { progress: MotionValue<number> }) {
   const { open } = usePlanner();
   const inputId = useId();
@@ -92,7 +97,7 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
         {/* Says what the bar is before anyone types: white on the photo, black on the white page. */}
         <motion.p
           style={{ color: ink, textShadow: inkShadow }}
-          className="absolute inset-x-0 bottom-full mb-3 md:mb-4 text-center text-[15px] md:text-[17px] font-normal"
+          className="hero-rise [--d:0.95s] absolute inset-x-0 bottom-full mb-3 md:mb-4 text-center text-[15px] md:text-[17px] font-normal"
         >
           Plan your trip with our AI concierge
         </motion.p>
@@ -101,12 +106,12 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
         <GlassLens id={LENS_ID} target={barRef} enabled={lens} />
         <div
           aria-hidden="true"
-          className="lg-pane absolute inset-0 rounded-full"
+          className={`lg-pane ${RISE} absolute inset-0 rounded-full`}
           style={lens ? { backdropFilter: LENS_FILTER, WebkitBackdropFilter: LENS_FILTER } : undefined}
         />
-        <motion.div aria-hidden="true" style={{ opacity: dim }} className="absolute inset-0 rounded-full bg-black" />
-        {!lens && <div aria-hidden="true" className="lg-edge absolute inset-0 rounded-full" />}
-        <div aria-hidden="true" className="lg-rim absolute inset-0 rounded-full" />
+        <motion.div aria-hidden="true" style={{ opacity: dim }} className={`${RISE} absolute inset-0 rounded-full bg-black`} />
+        {!lens && <div aria-hidden="true" className={`lg-edge ${RISE} absolute inset-0 rounded-full`} />}
+        <div aria-hidden="true" className={`lg-rim ${RISE} absolute inset-0 rounded-full`} />
 
         <motion.form
           ref={formRef}
@@ -116,7 +121,7 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
             e.preventDefault();
             submit(text);
           }}
-          className="font-system absolute inset-0 rounded-full pointer-events-auto flex items-center gap-3 md:gap-4 pl-6 pr-1.5 md:pl-7 md:pr-2"
+          className="font-system hero-rise-glass [--d:1.05s] absolute inset-0 rounded-full pointer-events-auto flex items-center gap-3 md:gap-4 pl-6 pr-1.5 md:pl-7 md:pr-2"
         >
           <label htmlFor={inputId} className="sr-only">
             Your dates and what you would love to see and do

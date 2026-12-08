@@ -222,37 +222,55 @@ h1, h2, h3, h4, h5, h6 {
   mask-image: linear-gradient(to top, #000 50%, transparent);
 }
 
-/* The first-visit intro (IntroLoader). Hidden before paint when this visit
-   skips it (introScript). If its JavaScript never runs, it removes itself
-   after five seconds; once running, the component takes over. */
-html[data-intro="skip"] .intro { display: none; }
-.intro { animation: intro-failsafe 0.5s ease 5s forwards; }
-.intro.intro-live { animation: none; }
-@keyframes intro-failsafe {
-  to { opacity: 0; visibility: hidden; pointer-events: none; }
+/* The homepage hero's entrance, once per visit (introScript sets
+   <html data-intro="play">). No loading screen: the hero itself comes in, in
+   stages, each part rising a little out of a soft blur with an ease-out
+   (quick to start, gentle to settle), as Apple's pages appear:
+     the letters of HIGHTUNIS one after another (.hero-letter, --i = index)
+     the photo, out of a blur and a slight zoom (.hero-photo); until it is
+       in, its blurred placeholder is there, so there is never a gap
+     the line and the glass bar (.hero-rise, .hero-rise-glass)
+     the tagline and the navigation last (.hero-fade)
+   All CSS, so it runs from the first paint, before any JavaScript. Fill
+   mode "backwards" only: once done, nothing is left on the elements (a
+   leftover filter would stop the glass from seeing behind it). The glass
+   layers rise without a blur for the same reason. */
+@keyframes hero-letter {
+  from { opacity: 0; transform: translateY(0.14em); filter: blur(0.05em); }
 }
-/* The photo filling the letters from the bottom: black is a window onto it
-   through the screen-blended layer, the pale grey a faint trace of it. The
-   padding lets the fill reach glyphs that overhang the tight line height. */
-@property --fill {
-  syntax: "<percentage>";
-  inherits: true;
-  initial-value: -8%;
+@keyframes hero-photo-in {
+  from { opacity: 0; transform: scale(1.06); filter: blur(10px); }
 }
-.intro-letters {
-  padding: 0.14em 0;
-  /* Quick at first, then slowing, never full until IntroLoader says the
-     photo and font are in and takes over (.intro-letters-js). */
-  animation: intro-fill 2.6s cubic-bezier(0.25, 0.8, 0.35, 1) 0.1s both;
-  background-image: linear-gradient(to top, #000 calc(var(--fill, 0%) - 4%), #ececec calc(var(--fill, 0%) + 4%));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+@keyframes hero-rise {
+  from { opacity: 0; transform: translateY(14px); filter: blur(4px); }
 }
-.intro-letters.intro-letters-js { animation: none; }
-@keyframes intro-fill {
-  from { --fill: -8%; }
-  to { --fill: 80%; }
+@keyframes hero-rise-glass {
+  from { opacity: 0; transform: translateY(14px); }
+}
+@keyframes hero-fade {
+  from { opacity: 0; }
+}
+html[data-intro="play"] .hero-letter {
+  animation: hero-letter 1.1s cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: calc(0.15s + var(--i, 0) * 60ms);
+}
+html[data-intro="play"] .hero-photo {
+  animation: hero-photo-in 1.8s cubic-bezier(0.23, 1, 0.32, 1) 0.3s backwards;
+}
+html[data-intro="play"] .hero-rise {
+  animation: hero-rise 0.9s cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: var(--d, 0s);
+}
+html[data-intro="play"] .hero-rise-glass {
+  animation: hero-rise-glass 0.9s cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: var(--d, 0s);
+}
+html[data-intro="play"] .hero-fade {
+  animation: hero-fade 0.8s ease-out backwards;
+  animation-delay: var(--d, 0s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-letter, .hero-photo, .hero-rise, .hero-rise-glass, .hero-fade { animation: none; }
 }
 
 /* Text on the glass: the system face (SF on Apple devices), as Apple

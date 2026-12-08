@@ -40,7 +40,9 @@ export default function HomeHero() {
               alt="Whitewashed houses with blue doors above the Gulf of Tunis at dusk, seen from Sidi Bou Said"
               fill
               sizes={HERO_IMAGE.sizes}
-              className="object-cover opacity-90"
+              // A tiny blurred copy, inlined, until the photo is in.
+              placeholder="blur"
+              className="hero-photo object-cover opacity-90"
               priority
             />
           </motion.div>
@@ -57,7 +59,16 @@ export default function HomeHero() {
           >
             <div className={HERO_STACK}>
               <motion.h1 className={WORDMARK} style={{ color: wordmarkColor }}>
-                HIGHTUNIS
+                {/* Read as one word; the letters are separate only so they
+                    can come in one after another on the first visit. */}
+                <span className="sr-only">HIGHTUNIS</span>
+                <span aria-hidden="true">
+                  {"HIGHTUNIS".split("").map((letter, i) => (
+                    <span key={i} className="hero-letter inline-block" style={{ "--i": i } as React.CSSProperties}>
+                      {letter}
+                    </span>
+                  ))}
+                </span>
               </motion.h1>
               {/* A window onto the photo under the glass bar, like the
                   letters: so the glass always has light to bend, and on
@@ -70,10 +81,10 @@ export default function HomeHero() {
               style={{ opacity: subTextOpacity }}
               className="absolute inset-x-0 bottom-8 md:bottom-12 flex w-full justify-between items-end px-8 md:px-[4.5rem]"
             >
-              <p className="text-white text-xs md:text-sm font-bold tracking-widest uppercase max-w-xs text-left">
+              <p className="hero-fade [--d:1.3s] text-white text-xs md:text-sm font-bold tracking-widest uppercase max-w-xs text-left">
                 The absolute pinnacle of luxury living & experiences.
               </p>
-              <div className="hidden md:block text-white text-xs font-bold tracking-widest uppercase">
+              <div className="hero-fade [--d:1.3s] hidden md:block text-white text-xs font-bold tracking-widest uppercase">
                 Scroll to discover
               </div>
             </motion.div>
