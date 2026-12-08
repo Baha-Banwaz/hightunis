@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   motion,
   transform,
@@ -13,7 +13,7 @@ import {
 import { usePlanner } from "@/app/components/planner/PlannerProvider";
 import { PLANNER_EXAMPLES, PLANNER_PROMPTS } from "@/app/components/planner/examples";
 import { useTypewriter } from "@/app/components/planner/useTypewriter";
-import AiOrb from "@/app/components/planner/AiOrb";
+import ConciergeMark from "@/app/components/planner/ConciergeMark";
 import { wordmarkFont } from "@/app/fonts";
 
 /*
@@ -24,9 +24,10 @@ import { wordmarkFont } from "@/app/fonts";
  * bar in the same place. Both lay out with HERO_STACK and WORDMARK, so the
  * bar sits right under the letters at every width.
  */
-export const HERO_STACK = "absolute inset-0 px-4 md:px-6 flex flex-col items-center justify-center pb-[12vh] md:pb-[14vh]";
+export const HERO_STACK = "absolute inset-0 px-4 md:px-6 flex flex-col items-center justify-center pb-[20vh] md:pb-[22vh]";
 export const WORDMARK = `${wordmarkFont.className} text-[13.5vw] md:text-[12vw] leading-[0.8] uppercase whitespace-nowrap tracking-[-0.05em]`;
-export const BAR_BOX = "mt-7 md:mt-[2.6vw] w-[min(820px,calc(100vw-2rem))] h-16 md:h-[84px]";
+// The gap holds the "AI trip planner" line, which sits just above the bar.
+export const BAR_BOX = "mt-[4.5rem] md:mt-[max(6rem,7vw)] w-[min(760px,calc(100vw-2rem))] h-[60px] md:h-[68px]";
 
 /*
  * Driven by the hero's scrollYProgress, no timer. The page turns white
@@ -43,6 +44,9 @@ export const TURN_START = 0.01;
 export const TURN_END = 0.25;
 const CHIPS_IN = 0.18;
 const toBlack = transform([TURN_START, TURN_END], [0, 1]);
+const toInk = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"]);
+// A soft shade keeps the white line readable on the photo, gone by the time it is black.
+const toInkShadow = transform([TURN_START, 0.15], ["0 1px 14px rgba(0, 0, 0, 0.55)", "0 1px 14px rgba(0, 0, 0, 0)"]);
 const toChipsOpacity = transform([CHIPS_IN, 0.27], [0, 1]);
 const toChipsY = transform([CHIPS_IN, 0.27], [10, 0]);
 
@@ -60,6 +64,8 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
   const prompt = useTypewriter(PLANNER_PROMPTS, onScreen && !text);
 
   const black = useTransform(progress, toBlack);
+  const ink = useTransform(progress, toInk);
+  const inkShadow = useTransform(progress, toInkShadow);
   const chipsOpacity = useTransform(progress, toChipsOpacity);
   const chipsY = useTransform(progress, toChipsY);
   // Reduced motion: the chips do not fade or slide, they are there once the page is white.
@@ -102,6 +108,18 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
       </div>
 
       <div className={`${BAR_BOX} relative`}>
+        {/* Says what the bar is before anyone types: white on the photo, black on the white page. */}
+        <motion.p
+          style={{ color: ink, textShadow: inkShadow }}
+          className="absolute inset-x-0 bottom-full mb-3 md:mb-4 flex items-center justify-center gap-2 text-[10px] md:text-[11px] font-bold uppercase tracking-[3px]"
+        >
+          <ConciergeMark className="w-3.5 h-3.5" />
+          AI trip planner
+          <span className="hidden md:inline font-medium normal-case tracking-normal text-[13px] opacity-70">
+            · tell it your dates, get a day-by-day plan
+          </span>
+        </motion.p>
+
         <motion.form
           ref={formRef}
           role="search"
@@ -110,13 +128,11 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
             e.preventDefault();
             submit(text);
           }}
-          className={`liquid-glass absolute inset-0 rounded-full overflow-hidden pointer-events-auto flex items-center gap-3 md:gap-5 pl-3 pr-2 md:pl-5 md:pr-3 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-4 ${
-            light ? "has-[input:focus-visible]:outline-black" : "has-[input:focus-visible]:outline-white"
-          }`}
+          className="liquid-glass absolute inset-0 rounded-full overflow-hidden pointer-events-auto flex items-center gap-3 md:gap-4 pl-5 pr-1.5 md:pl-6 md:pr-2"
         >
           {/* Glass on the photo, black on the white page: it fills in as the page turns. */}
           <motion.span aria-hidden="true" style={{ opacity: black }} className="absolute inset-0 rounded-full bg-black" />
-          <AiOrb className="relative w-10 h-10 md:w-[52px] md:h-[52px]" />
+          <ConciergeMark className="relative shrink-0 w-5 h-5 md:w-[22px] md:h-[22px] text-white" />
           <label htmlFor={inputId} className="sr-only">
             Your dates and what you would love to see and do
           </label>
@@ -129,14 +145,15 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
             autoComplete="off"
             enterKeyHint="go"
             placeholder={prompt}
-            className="relative flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/75 text-[16px] md:text-[26px] font-medium tracking-[-0.02em] focus-visible:!outline-none focus-visible:!shadow-none [text-shadow:0_1px_12px_rgba(0,0,0,0.25)]"
+            className="relative flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/70 text-[16px] md:text-[19px] font-medium tracking-[-0.01em] focus-visible:!outline-none focus-visible:!shadow-none"
           />
           <button
             type="submit"
             aria-label="Plan my trip"
-            className="relative shrink-0 w-11 h-11 md:w-[60px] md:h-[60px] rounded-full bg-white text-black flex items-center justify-center shadow-[0_6px_20px_-6px_rgba(0,0,0,0.5)] hover:scale-105 active:scale-95 transition-transform focus-visible:!rounded-full"
+            className="relative shrink-0 h-12 w-12 md:w-auto md:h-[52px] md:px-6 rounded-full bg-white text-black flex items-center justify-center gap-2 text-[14px] font-semibold hover:bg-white/90 active:scale-[0.97] transition focus-visible:!rounded-full"
           >
-            <ArrowUp className="w-5 h-5 md:w-6 md:h-6" strokeWidth={2.25} aria-hidden="true" />
+            <span className="hidden md:inline">Plan my trip</span>
+            <ArrowRight className="w-[18px] h-[18px]" strokeWidth={2.25} aria-hidden="true" />
           </button>
         </motion.form>
 
