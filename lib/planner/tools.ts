@@ -11,9 +11,9 @@ import type { Ledger, LedgerItem, ToolPayload } from "./ledger.ts";
 import { findDestination } from "./destinations-seed.ts";
 import { checkExperienceDates, checkStayDates } from "./geo.ts";
 import { parseMarginPercent, searchHotels, SupplierError } from "./liteapi.ts";
-import { experienceProviderFromEnv } from "./experiences.ts";
+import { experienceProviderFromEnv, type PartyPrice } from "./experiences.ts";
 import { loadDestinations, quoteTransferBetween, searchPartnerStays } from "./data.ts";
-import { planDraftSchema, repricePlan, SUBMIT_PLAN_INPUT_SCHEMA } from "./plan.ts";
+import { planDraftSchema, repricePlan, SUBMIT_PLAN_INPUT_SCHEMA, type PlanDraft } from "./plan.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
 
@@ -197,6 +197,30 @@ export function toolLabel(name: string, input: unknown, destinations: Destinatio
   }
 }
 
+/**
+ * Checks each dated experience in the plan with the provider for the real
+ * party, all at once. A check that fails or times out keeps the search price,
+ * so a slow supplier never holds the plan back.
+ */
+async function priceExperiencesForParty(draft: PlanDraft, ctx: ToolContext): Promise<Map<string, PartyPrice>> {
+  const provider = experienceProviderFromEnv(ctx.env);
+  const prices = new Map<string, PartyPrice>();
+  if (!provider.priceFor) return prices;
+  const party = { adults: draft.adults, childrenAges: draft.children_ages };
+  const jobs = draft.experiences.flatMap(({ ref, date }) => {
+    const item = ctx.ledger.get(ref);
+    if (!date || item?.kind !== "experience" || !ref.startsWith("exp:")) return [];
+    return [
+      provider.priceFor!(ref.slice(4), date, party).then((price) => {
+        if (price) prices.set(ref, price);
+      }),
+    ];
+  });
+  const settled = await Promise.allSettled(jobs);
+  for (const r of settled) if (r.status === "rejected") console.error("[planner] experience price check failed:", r.reason instanceof Error ? r.reason.message : r.reason);
+  return prices;
+}
+
 function remember(ledger: Ledger, items: LedgerItem[]) {
   for (const item of items) ledger.set(item.ref, item);
 }
@@ -280,7 +304,7 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         const { items, note } = await experienceProviderFromEnv(ctx.env).search(dest, parsed.data.interests, dates);
         remember(ctx.ledger, items);
         return {
-          content: payload({ source: "experiences", results: items, note: note ?? (items.length ? "fromPriceEur is per person." : undefined) }),
+          content: payload({ source: "experiences", results: items, note: note ?? (items.length ? "fromPriceEur is a starting price per person, usually for two. submit_plan prices each chosen experience for the real party on its day, so quote experience prices from the plan, not from here." : undefined) }),
           isError: false,
           label,
         };
@@ -320,13 +344,21 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         }
         if (parsed.data.checkout <= parsed.data.checkin) return failure(label, "checkout must be after checkin.");
         const nameOf = (s: string) => destinations.find((d) => d.slug === s)?.name ?? s;
-        const { plan, dropped } = repricePlan(parsed.data, ctx.ledger, nameOf);
+        const partyPrices = await priceExperiencesForParty(parsed.data, ctx);
+        const { plan, dropped, unbookable } = repricePlan(parsed.data, ctx.ledger, nameOf, partyPrices);
         return {
           content: JSON.stringify({
             status: "shown_to_guest",
             totalEur: plan.totals.totalEur,
             ...(dropped.length
               ? { removed_refs: dropped, warning: "These refs were not returned by any search in this conversation and were removed from the plan." }
+              : {}),
+            ...(unbookable.length
+              ? {
+                  left_out_experiences: unbookable,
+                  experiences_note:
+                    "These experiences cannot be booked for this party on that day and were left out of the plan. Tell the guest in one short line, or search again and call submit_plan with another choice.",
+                }
               : {}),
           }),
           isError: false,

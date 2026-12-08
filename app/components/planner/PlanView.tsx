@@ -36,6 +36,9 @@ import {
 
 const eurFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 export const eur = (n: number) => eurFormat.format(n);
+const centsFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Euros as the partner shows them: €61, or €60.95 when there are cents. */
+const eurExact = (n: number) => (Number.isInteger(n) ? eur(n) : centsFormat.format(n));
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 export const shortDate = (iso: string) => {
@@ -208,7 +211,7 @@ const photoIn = {
 };
 
 /** One row inside a day: an icon, what it is, a few facts, and its price or Book. */
-function ItemRow({ item }: { item: DayItem }) {
+function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
   let Icon: LucideIcon;
   let title: React.ReactNode;
   let facts: React.ReactNode = null;
@@ -252,9 +255,20 @@ function ItemRow({ item }: { item: DayItem }) {
       );
       side = (
         <>
-          <span className="text-[17px] font-semibold">
-            {eur(e.fromPriceEur)} <span className="text-[13px] font-normal text-black/60">per person</span>
-          </span>
+          {e.priceForParty ? (
+            // Viator's own price for this party and day: the total they will see.
+            <span className="text-[17px] font-semibold">
+              {eurExact(e.totalEur)}{" "}
+              <span className="text-[13px] font-normal text-black/60">
+                for {guests} guest{guests === 1 ? "" : "s"}
+              </span>
+            </span>
+          ) : (
+            <span className="text-[17px] font-semibold">
+              <span className="text-[13px] font-normal text-black/60">from</span> {eurExact(e.fromPriceEur)}{" "}
+              <span className="text-[13px] font-normal text-black/60">per person</span>
+            </span>
+          )}
           <BookingTag bookedBy={e.bookedBy} url={e.url} name={e.title} />
         </>
       );
@@ -329,9 +343,11 @@ function DayCard({
   revealClockRef,
   removedTransfers,
   onToggleTransfer,
+  guests,
 }: {
   day: DayCardData;
   total: number;
+  guests: number;
   addOns: TransportAddOn[];
   onToggleAddOn?: (addOn: TransportAddOn) => void;
   reduceMotion: boolean;
@@ -421,7 +437,7 @@ function DayCard({
         {day.items.length > 0 && (
           <ul className="flex flex-col gap-2.5">
             {day.items.map((item) => (
-              <ItemRow key={`${item.kind}-${"stay" in item ? item.stay.ref : item.kind === "transfer" ? item.transfer.ref : item.experience.ref}`} item={item} />
+              <ItemRow key={`${item.kind}-${"stay" in item ? item.stay.ref : item.kind === "transfer" ? item.transfer.ref : item.experience.ref}`} item={item} guests={guests} />
             ))}
           </ul>
         )}
@@ -536,6 +552,7 @@ export default function PlanView({
               revealClockRef={revealClockRef}
               removedTransfers={removed}
               onToggleTransfer={onToggleTransfer}
+              guests={travellers}
             />
           ))}
         </ol>
@@ -551,7 +568,7 @@ export default function PlanView({
             className="flex flex-col gap-2.5 rounded-[28px] bg-white border border-black/10 p-4 md:p-5"
           >
             {unplaced.map((item, i) => (
-              <ItemRow key={i} item={item} />
+              <ItemRow key={i} item={item} guests={travellers} />
             ))}
           </motion.ul>
         </Section>

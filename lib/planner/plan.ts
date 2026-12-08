@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import type { Ledger } from "./ledger.ts";
+import type { PartyPrice } from "./experiences.ts";
 import { TRANSPORT_ADD_ONS, type ExperienceLine, type Plan, type StayLine, type TransferLine, type TransportAddOn } from "./types.ts";
 import { roundEur } from "./geo.ts";
 
@@ -72,10 +73,11 @@ export const SUBMIT_PLAN_INPUT_SCHEMA = {
     },
     experiences: {
       type: "array",
-      description: "Experiences chosen. Each ref must come from search_experiences.",
+      description:
+        "Experiences chosen. Each ref must come from search_experiences. Give each the day it is planned for: it is then priced for the whole party on that day, and left out if it cannot take this party.",
       items: {
         type: "object",
-        properties: { ref: { type: "string" }, date: { type: "string", description: "YYYY-MM-DD, optional" } },
+        properties: { ref: { type: "string" }, date: { type: "string", description: "YYYY-MM-DD: the day of the trip it is planned for" } },
         required: ["ref"],
       },
     },
@@ -97,7 +99,12 @@ export const SUBMIT_PLAN_INPUT_SCHEMA = {
   required: ["intro", "checkin", "checkout", "adults", "days", "stays", "experiences", "transfers", "notes"],
 } as const;
 
-export type RepriceResult = { plan: Plan; dropped: string[] };
+export type RepriceResult = {
+  plan: Plan;
+  dropped: string[];
+  /** Experiences left out because they cannot be booked for this party on that day. */
+  unbookable: { title: string; date: string | null; reason: string }[];
+};
 
 /**
  * Builds the guest-facing plan from a validated draft and the ledger.
@@ -108,8 +115,10 @@ export function repricePlan(
   draft: PlanDraft,
   ledger: Ledger,
   destinationName: (slug: string) => string,
+  partyPrices: ReadonlyMap<string, PartyPrice> = new Map(),
 ): RepriceResult {
   const dropped: string[] = [];
+  const unbookable: RepriceResult["unbookable"] = [];
   const seen = new Set<string>();
   const take = (ref: string) => {
     if (seen.has(ref)) return undefined;
@@ -183,13 +192,19 @@ export function repricePlan(
       dropped.push(ref);
       continue;
     }
+    const party = partyPrices.get(ref);
+    if (party && !party.bookable) {
+      unbookable.push({ title: item.title, date: date ?? null, reason: party.reason });
+      continue;
+    }
     experiences.push({
       ref,
       title: item.title,
       destination: destinationName(item.destination),
       date: date ?? null,
-      fromPriceEur: item.fromPriceEur,
-      totalEur: roundEur(item.fromPriceEur * travellers),
+      ...(party
+        ? { fromPriceEur: roundEur(party.totalEur / travellers), totalEur: party.totalEur, priceForParty: true }
+        : { fromPriceEur: item.fromPriceEur, totalEur: roundEur(item.fromPriceEur * travellers) }),
       rating: item.rating,
       reviews: item.reviews,
       duration: item.duration,
@@ -251,7 +266,7 @@ export function repricePlan(
     },
   };
 
-  return { plan, dropped };
+  return { plan, dropped, unbookable };
 }
 
 /** The plan as plain text, for the admin inbox and the email. */
@@ -280,7 +295,8 @@ export function planSummaryText(plan: Plan): string {
   if (plan.experiences.length) {
     lines.push("", "EXPERIENCES");
     for (const e of plan.experiences) {
-      lines.push(`- ${e.title}${e.date ? `, ${e.date}` : ""}: from ${eur(e.fromPriceEur)} pp, ${eur(e.totalEur)} total [${how(e.bookedBy)}; ${e.url}]`);
+      const price = e.priceForParty ? `${eur(e.totalEur)} for the party` : `from ${eur(e.fromPriceEur)} pp, ${eur(e.totalEur)} total`;
+      lines.push(`- ${e.title}${e.date ? `, ${e.date}` : ""}: ${price} [${how(e.bookedBy)}; ${e.url}]`);
     }
   }
   if (plan.transfers.length) {

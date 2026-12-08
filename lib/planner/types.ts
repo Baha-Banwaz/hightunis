@@ -41,8 +41,13 @@ export type ExperienceLine = {
   destination: string;
   date: string | null;
   fromPriceEur: number;
-  /** fromPriceEur x travellers: Viator prices are per person. */
+  /**
+   * With priceForParty, Viator's price for this party on this day (and
+   * fromPriceEur is that total per head). Without it, the search's per-person
+   * "from" price x travellers.
+   */
   totalEur: number;
+  priceForParty?: boolean;
   rating: number | null;
   reviews: number | null;
   duration: string | null;

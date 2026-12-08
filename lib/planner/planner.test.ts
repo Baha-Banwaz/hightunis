@@ -9,7 +9,7 @@ import { partnerStayItems, quoteTransfer } from "./pricing.ts";
 import { addOnsText, planDraftSchema, planSummaryText, removedTransfersText, repricePlan } from "./plan.ts";
 import type { Plan } from "./types.ts";
 import { planEnquirySchema } from "../validation.ts";
-import { NoExperiencesProvider, parseViatorProducts, ViatorProvider, viatorSearchBody } from "./experiences.ts";
+import { NoExperiencesProvider, parseViatorAvailability, parseViatorProducts, viatorPaxMix, ViatorProvider, viatorSearchBody, type PartyPrice } from "./experiences.ts";
 
 const djerba = DESTINATION_SEED.find((d) => d.slug === "djerba")!;
 
@@ -493,4 +493,103 @@ test("transfers the guest removed: listed from the stored plan, unknown refs ign
   const base = { sessionId: "11111111-2222-4333-8444-555555555555", name: "Guest", email: "guest@example.com", phone: "+33612345678", consent: true };
   assert.equal(planEnquirySchema.safeParse({ ...base, removedTransfers: ["transfer:r1:1"] }).success, true);
   assert.equal(planEnquirySchema.safeParse({ ...base, removedTransfers: Array.from({ length: 21 }, (_, i) => `t${i}`) }).success, false);
+});
+
+// --- the price for the guest's own party ----------------------------------------
+
+const adultChild = {
+  pricingInfo: {
+    type: "PER_PERSON",
+    ageBands: [
+      { ageBand: "ADULT", startAge: 13, endAge: 99, minTravelersPerBooking: 1, maxTravelersPerBooking: 9 },
+      { ageBand: "CHILD", startAge: 3, endAge: 12, minTravelersPerBooking: 0, maxTravelersPerBooking: 9 },
+      { ageBand: "INFANT", startAge: 0, endAge: 2, minTravelersPerBooking: 0, maxTravelersPerBooking: 2 },
+    ],
+  },
+  bookingRequirements: { minTravelersPerBooking: 1, maxTravelersPerBooking: 9 },
+};
+
+test("viatorPaxMix puts each guest in their age band", () => {
+  assert.deepEqual(viatorPaxMix(adultChild, { adults: 1, childrenAges: [] }), { paxMix: [{ ageBand: "ADULT", numberOfTravelers: 1 }] });
+  assert.deepEqual(viatorPaxMix(adultChild, { adults: 2, childrenAges: [8, 1, 15] }), {
+    paxMix: [
+      { ageBand: "ADULT", numberOfTravelers: 3 },
+      { ageBand: "CHILD", numberOfTravelers: 1 },
+      { ageBand: "INFANT", numberOfTravelers: 1 },
+    ],
+  });
+});
+
+test("viatorPaxMix uses TRAVELER for products priced per group member", () => {
+  const product = { pricingInfo: { type: "UNIT", ageBands: [{ ageBand: "TRAVELER", startAge: 0, endAge: 99, minTravelersPerBooking: 1, maxTravelersPerBooking: 15 }] } };
+  assert.deepEqual(viatorPaxMix(product, { adults: 2, childrenAges: [6] }), { paxMix: [{ ageBand: "TRAVELER", numberOfTravelers: 3 }] });
+});
+
+test("viatorPaxMix explains a group that is too small or too big", () => {
+  const minTwo = { pricingInfo: { ageBands: [{ ageBand: "ADULT", startAge: 0, endAge: 99, minTravelersPerBooking: 2, maxTravelersPerBooking: 8 }] } };
+  assert.deepEqual(viatorPaxMix(minTwo, { adults: 1, childrenAges: [] }), { reason: "needs at least 2 adults" });
+  assert.deepEqual(viatorPaxMix(adultChild, { adults: 1, childrenAges: [1, 1, 2] }), { reason: "takes at most 2 infants" });
+  const minFour = { ...adultChild, bookingRequirements: { minTravelersPerBooking: 4 } };
+  assert.deepEqual(viatorPaxMix(minFour, { adults: 2, childrenAges: [] }), { reason: "needs at least 4 travellers" });
+  assert.equal(viatorPaxMix({ title: "no pricing info" }, { adults: 1, childrenAges: [] }), null);
+});
+
+test("parseViatorAvailability takes the cheapest available option", () => {
+  const json = {
+    bookableItems: [
+      { productOptionCode: "A", available: true, totalPrice: { price: { recommendedRetailPrice: 80.5 } } },
+      { productOptionCode: "B", available: true, totalPrice: { price: { recommendedRetailPrice: 60.95 } } },
+      { productOptionCode: "C", available: false, unavailableReason: "SOLD_OUT", totalPrice: { price: { recommendedRetailPrice: 10 } } },
+    ],
+  };
+  assert.deepEqual(parseViatorAvailability(json), { bookable: true, totalEur: 60.95 });
+  assert.deepEqual(parseViatorAvailability({ bookableItems: [{ available: false }] }), { bookable: false, reason: "is not running that day" });
+});
+
+test("ViatorProvider.priceFor checks the product, then availability for the party", async () => {
+  const calls: { url: string; body?: unknown }[] = [];
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (url.includes("/products/")) return new Response(JSON.stringify(adultChild));
+    return new Response(JSON.stringify({ bookableItems: [{ available: true, totalPrice: { price: { recommendedRetailPrice: 60.95 } } }] }));
+  }) as typeof fetch;
+  const provider = new ViatorProvider("key", 1000, fetchImpl);
+  const price = await provider.priceFor("TEST1P1", "2027-04-13", { adults: 1, childrenAges: [] });
+  assert.deepEqual(price, { bookable: true, totalEur: 60.95 });
+  assert.match(calls[0]!.url, /\/products\/TEST1P1$/);
+  assert.deepEqual(calls[1]!.body, { productCode: "TEST1P1", travelDate: "2027-04-13", currency: "EUR", paxMix: [{ ageBand: "ADULT", numberOfTravelers: 1 }] });
+  // The product's age bands are cached: the second check only asks availability.
+  await provider.priceFor("TEST1P1", "2027-04-14", { adults: 1, childrenAges: [] });
+  assert.equal(calls.filter((c) => c.url.includes("/products/")).length, 1);
+});
+
+test("repricePlan uses the party's price and leaves out what they cannot book", () => {
+  const ledger: Ledger = new Map<string, LedgerItem>([
+    ["exp:A", { kind: "experience", ref: "exp:A", title: "Medina walk", destination: "tunis", fromPriceEur: 55, rating: 4.8, reviews: 50, duration: "3 h", photo: null, url: "https://www.viator.com/a" }],
+    ["exp:B", { kind: "experience", ref: "exp:B", title: "Private 4x4", destination: "sahara", fromPriceEur: 99, rating: 4.9, reviews: 20, duration: "8 h", photo: null, url: "https://www.viator.com/b" }],
+    ["exp:C", { kind: "experience", ref: "exp:C", title: "Cooking class", destination: "tunis", fromPriceEur: 30, rating: 4.7, reviews: 9, duration: "2 h", photo: null, url: "https://www.viator.com/c" }],
+  ]);
+  const draft = planDraftSchema.parse({
+    intro: "Solo trip.",
+    checkin: "2027-04-12",
+    checkout: "2027-04-15",
+    adults: 1,
+    days: [{ date: "2027-04-12", title: "Arrival", location: "Tunis", activities: [] }],
+    stays: [],
+    experiences: [{ ref: "exp:A", date: "2027-04-13" }, { ref: "exp:B", date: "2027-04-14" }, { ref: "exp:C" }],
+    transfers: [],
+    notes: [],
+  });
+  const prices = new Map<string, PartyPrice>([
+    ["exp:A", { bookable: true, totalEur: 60.95 }],
+    ["exp:B", { bookable: false, reason: "needs at least 2 adults" }],
+  ]);
+  const { plan, unbookable } = repricePlan(draft, ledger, (s) => s, prices);
+  assert.deepEqual(plan.experiences.map((e) => [e.ref, e.totalEur, e.fromPriceEur, e.priceForParty ?? false]), [
+    ["exp:A", 60.95, 60.95, true],
+    ["exp:C", 30, 30, false],
+  ]);
+  assert.deepEqual(unbookable, [{ title: "Private 4x4", date: "2027-04-14", reason: "needs at least 2 adults" }]);
+  assert.equal(plan.totals.experiencesEur, 90.95);
+  assert.match(planSummaryText(plan), /Medina walk, 2027-04-13: EUR 60\.95 for the party/);
 });
