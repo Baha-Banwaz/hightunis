@@ -143,10 +143,9 @@ h1, h2, h3, h4, h5, h6 {
   to { transform: rotate(360deg); }
 }
 
-/* Liquid glass: the hero's planner bar, over the photo it reveals. A smoked,
-   blurred and saturated pane with a bright rim and an inner sheen. */
+/* The hero's planner bar on the photo: quiet glass, a light tint, a strong
+   blur and one hairline edge, no gloss. */
 .liquid-glass {
-  /* Quiet glass: a light tint, a strong blur and one hairline edge, no gloss. */
   background: rgba(12, 14, 18, 0.26);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
   backdrop-filter: blur(22px) saturate(150%);
@@ -155,16 +154,3 @@ h1, h2, h3, h4, h5, h6 {
     0 18px 50px -22px rgba(0, 0, 0, 0.5);
 }
 
-/* The concierge mark's two stars brighten and settle in turn. */
-.mark-twinkle {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mark-twinkle 3.2s ease-in-out infinite;
-}
-.mark-twinkle-late {
-  animation-delay: 1.6s;
-}
-@keyframes mark-twinkle {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(0.72); opacity: 0.55; }
-}
