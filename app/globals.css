@@ -137,6 +137,11 @@ h1, h2, h3, h4, h5, h6 {
   to { opacity: 1; transform: none; }
 }
 .ai-step-in { animation: ai-step-in 0.35s ease-out both; }
+/* The plane circling the globe while the concierge works. */
+.ai-orbit { animation: ai-orbit 2.4s linear infinite; }
+@keyframes ai-orbit {
+  to { transform: rotate(360deg); }
+}
 
 /* Liquid glass: the hero's planner bar, over the photo it reveals. A smoked,
    blurred and saturated pane with a bright rim and an inner sheen. */

@@ -135,6 +135,9 @@ export const planEnquirySchema = z.object({
     )
     .max(20)
     .optional(),
+  // Refs of the plan's transfers the guest switched off on the day cards.
+  // Matched against the stored plan on the server; unknown refs are ignored.
+  removedTransfers: z.array(z.string().max(120)).max(20).optional(),
   consent: z.literal(true, {
     error: "Please confirm you are happy for us to contact you about this enquiry",
   }),

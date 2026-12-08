@@ -9,11 +9,20 @@
 import type { Destination } from "./types.ts";
 import type { ExperienceItem } from "./ledger.ts";
 import { roundEur } from "./geo.ts";
+import { TtlCache } from "./ttl-cache.ts";
 
 export interface ExperienceProvider {
   readonly name: string;
   search(destination: Destination, interests: string[], dates?: ExperienceDates): Promise<{ items: ExperienceItem[]; note?: string }>;
+  /**
+   * The real price of one experience for this party on this day, or why it
+   * cannot be booked for them. null when the source cannot tell.
+   */
+  priceFor?(productCode: string, date: string, party: Party): Promise<PartyPrice | null>;
 }
+
+export type Party = { adults: number; childrenAges: number[] };
+export type PartyPrice = { bookable: true; totalEur: number } | { bookable: false; reason: string };
 
 /** The days the guest is in the destination, YYYY-MM-DD, both inclusive. */
 export type ExperienceDates = { from: string; to: string };
@@ -22,6 +31,8 @@ export type ExperienceDates = { from: string; to: string };
 // with our pid and mcid), not Viator's affiliate landing page, which shows a
 // list of similar tours around the one the guest picked.
 export const VIATOR_SEARCH_URL = "https://api.viator.com/partner/products/search?target-lander=NONE";
+const VIATOR_PRODUCT_URL = "https://api.viator.com/partner/products/";
+const VIATOR_AVAILABILITY_URL = "https://api.viator.com/partner/availability/check";
 const TOP_N = 5;
 const PAGE = 50;
 
@@ -162,6 +173,85 @@ export function viatorSearchBody(viatorDestinationId: string, dates?: Experience
   };
 }
 
+// --- the price for the guest's own party -----------------------------------------
+//
+// Search results carry a "from" price per person, which Viator works out for
+// a group of two. One guest alone often pays more per person, and some tours
+// need a minimum group (the private 4x4 trips: 2 or 3 adults). So the tours a
+// plan picks are checked with /availability/check for the real party and day.
+
+type PaxMix = { ageBand: string; numberOfTravelers: number }[];
+
+const BAND_WORD: Record<string, [string, string]> = {
+  ADULT: ["adult", "adults"],
+  CHILD: ["child", "children"],
+  INFANT: ["infant", "infants"],
+  YOUTH: ["young person", "young people"],
+  SENIOR: ["senior", "seniors"],
+  TRAVELER: ["traveller", "travellers"],
+};
+const word = (band: string, n: number) => (BAND_WORD[band] ?? [band.toLowerCase(), band.toLowerCase()])[n === 1 ? 0 : 1];
+
+/**
+ * The party as Viator age bands for one product (its pricingInfo), or the
+ * reason the product cannot take this party. null when the product does not
+ * say, so the caller keeps the search price.
+ */
+export function viatorPaxMix(product: unknown, party: Party): { paxMix: PaxMix } | { reason: string } | null {
+  const p = obj(product);
+  const bands = arr(obj(p?.pricingInfo)?.ageBands)
+    .map(obj)
+    .filter((b): b is Json => !!b && typeof b.ageBand === "string")
+    .map((b) => ({
+      band: b.ageBand as string,
+      start: num(b.startAge) ?? 0,
+      end: num(b.endAge) ?? 99,
+      min: num(b.minTravelersPerBooking) ?? 0,
+      max: num(b.maxTravelersPerBooking) ?? 99,
+    }));
+  if (bands.length === 0) return null;
+
+  const total = party.adults + party.childrenAges.length;
+  const counts = new Map<string, number>();
+  const add = (band: string) => counts.set(band, (counts.get(band) ?? 0) + 1);
+  const traveller = bands.find((b) => b.band === "TRAVELER");
+  const adultBand = bands.find((b) => b.band === "ADULT") ?? [...bands].sort((a, b) => b.end - a.end)[0]!;
+  if (traveller) {
+    counts.set("TRAVELER", total);
+  } else {
+    for (let i = 0; i < party.adults; i++) add(adultBand.band);
+    for (const age of party.childrenAges) add((bands.find((b) => b.band !== "ADULT" && age >= b.start && age <= b.end) ?? adultBand).band);
+  }
+
+  for (const b of bands) {
+    const n = counts.get(b.band) ?? 0;
+    const used = n > 0 || b === adultBand || b === traveller;
+    if (used && n < b.min) return { reason: `needs at least ${b.min} ${word(b.band, b.min)}` };
+    if (n > b.max) return { reason: `takes at most ${b.max} ${word(b.band, b.max)}` };
+  }
+  const req = obj(p?.bookingRequirements);
+  const minAll = num(req?.minTravelersPerBooking);
+  const maxAll = num(req?.maxTravelersPerBooking);
+  if (minAll !== null && total < minAll) return { reason: `needs at least ${minAll} travellers` };
+  if (maxAll !== null && total > maxAll) return { reason: `takes at most ${maxAll} travellers` };
+
+  return { paxMix: [...counts].filter(([, n]) => n > 0).map(([ageBand, numberOfTravelers]) => ({ ageBand, numberOfTravelers })) };
+}
+
+/** The cheapest available option in an /availability/check answer, as the party's total. */
+export function parseViatorAvailability(json: unknown): PartyPrice {
+  const prices = arr(obj(json)?.bookableItems)
+    .map(obj)
+    .filter((b): b is Json => !!b && b.available === true)
+    .map((b) => num(obj(obj(b.totalPrice)?.price)?.recommendedRetailPrice))
+    .filter((n): n is number => n !== null && n > 0);
+  if (prices.length === 0) return { bookable: false, reason: "is not running that day" };
+  return { bookable: true, totalEur: roundEur(Math.min(...prices)) };
+}
+
+/** Product content changes rarely; age bands are read once a day per product. */
+const productCache = new TtlCache<unknown>(24 * 60 * 60 * 1000, 300);
+
 export class ViatorProvider implements ExperienceProvider {
   readonly name = "viator";
   private readonly apiKey: string;
@@ -180,12 +270,7 @@ export class ViatorProvider implements ExperienceProvider {
     }
     const res = await this.fetchImpl(VIATOR_SEARCH_URL, {
       method: "POST",
-      headers: {
-        "exp-api-key": this.apiKey,
-        Accept: "application/json;version=2.0",
-        "Accept-Language": "en-US",
-        "Content-Type": "application/json",
-      },
+      headers: this.headers(),
       body: JSON.stringify(viatorSearchBody(destination.viator_destination_id, dates)),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
@@ -200,6 +285,41 @@ export class ViatorProvider implements ExperienceProvider {
       };
     }
     return { items };
+  }
+
+  private headers() {
+    return {
+      "exp-api-key": this.apiKey,
+      Accept: "application/json;version=2.0",
+      "Accept-Language": "en-US",
+      "Content-Type": "application/json",
+    };
+  }
+
+  private async product(code: string): Promise<unknown> {
+    const cached = productCache.get(code);
+    if (cached) return cached;
+    const res = await this.fetchImpl(VIATOR_PRODUCT_URL + encodeURIComponent(code), { headers: this.headers(), signal: AbortSignal.timeout(this.timeoutMs) });
+    if (!res.ok) throw new Error(`Viator product answered ${res.status}`);
+    const json = await res.json();
+    productCache.set(code, json);
+    return json;
+  }
+
+  async priceFor(productCode: string, date: string, party: Party): Promise<PartyPrice | null> {
+    const mix = viatorPaxMix(await this.product(productCode), party);
+    if (!mix) return null;
+    if ("reason" in mix) return { bookable: false, reason: mix.reason };
+    const res = await this.fetchImpl(VIATOR_AVAILABILITY_URL, {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify({ productCode, travelDate: date, currency: "EUR", paxMix: mix.paxMix }),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    // 400 "Invalid paxMix": a rule the product content did not spell out.
+    if (res.status === 400) return { bookable: false, reason: "cannot be booked for this group" };
+    if (!res.ok) throw new Error(`Viator availability answered ${res.status}`);
+    return parseViatorAvailability(await res.json());
   }
 }
 
