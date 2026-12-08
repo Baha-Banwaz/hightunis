@@ -13,6 +13,7 @@ import { usePlanner } from "@/app/components/planner/PlannerProvider";
 import { PLANNER_PROMPTS } from "@/app/components/planner/examples";
 import { useTypewriter } from "@/app/components/planner/useTypewriter";
 import { wordmarkFont } from "@/app/fonts";
+import GlassLens, { useLensSupport } from "./GlassLens";
 
 /*
  * The hero is two layers with the same layout: the HIGHTUNIS wordmark, and
@@ -30,7 +31,7 @@ export const BAR_BOX = "mt-[4.5rem] md:mt-[max(6rem,7vw)] w-[min(760px,calc(100v
 /*
  * Driven by the hero's scrollYProgress, no timer. The page turns white
  * between 0.01 and 0.25; over the same stretch the glass bar fills with
- * black, in step with the wordmark, and its button turns from black to white.
+ * dark glass, in step with the wordmark.
  *
  * Function-form transforms on purpose: framer-motion 12 hands a range-mapped
  * value derived from useScroll to a native ScrollTimeline, which with this
@@ -39,8 +40,14 @@ export const BAR_BOX = "mt-[4.5rem] md:mt-[max(6rem,7vw)] w-[min(760px,calc(100v
  */
 export const TURN_START = 0.01;
 export const TURN_END = 0.25;
-// Not to solid black: the bar becomes smoked glass, with its rim and sheen on top.
-const toBlack = transform([TURN_START, TURN_END], [0, 0.95]);
+// The dimming layer under the glass's highlights. Apple puts about 35%
+// black under clear glass over bright media; this starts lighter on the
+// photo and deepens as the page turns white, until the bar is dark glass
+// over the photo that HomeHero keeps showing behind it.
+const toDim = transform([TURN_START, TURN_END], [0.18, 0.62]);
+const LENS_ID = "hero-glass-lens";
+// Less blur than the plain pane: with the lens, the bending is what reads as glass.
+const LENS_FILTER = `url(#${LENS_ID}) blur(7px) saturate(185%) brightness(1.05)`;
 const toInk = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"]);
 // A soft shade keeps the white line readable on the photo, gone by the time it is black.
 const toInkShadow = transform([TURN_START, 0.15], ["0 1px 14px rgba(0, 0, 0, 0.55)", "0 1px 14px rgba(0, 0, 0, 0)"]);
@@ -49,13 +56,15 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
   const { open } = usePlanner();
   const inputId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const lens = useLensSupport();
   const [text, setText] = useState("");
   // The hero is still in view, so the placeholder may type.
   const [onScreen, setOnScreen] = useState(true);
 
   const prompt = useTypewriter(PLANNER_PROMPTS, onScreen && !text);
 
-  const black = useTransform(progress, toBlack);
+  const dim = useTransform(progress, toDim);
   const ink = useTransform(progress, toInk);
   const inkShadow = useTransform(progress, toInkShadow);
 
@@ -92,7 +101,7 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
         HIGHTUNIS
       </div>
 
-      <div className={`${BAR_BOX} relative`}>
+      <div ref={barRef} className={`${BAR_BOX} relative`}>
         {/* Says what the bar is before anyone types: white on the photo, black on the white page. */}
         <motion.p
           style={{ color: ink, textShadow: inkShadow }}
@@ -100,6 +109,17 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
         >
           Plan your trip with our AI concierge
         </motion.p>
+
+        {/* The glass, back to front: pane, dimming, edge (no lens), rim. Siblings, not nested. */}
+        <GlassLens id={LENS_ID} target={barRef} enabled={lens} />
+        <div
+          aria-hidden="true"
+          className="lg-pane absolute inset-0 rounded-full"
+          style={lens ? { backdropFilter: LENS_FILTER, WebkitBackdropFilter: LENS_FILTER } : undefined}
+        />
+        <motion.div aria-hidden="true" style={{ opacity: dim }} className="absolute inset-0 rounded-full bg-black" />
+        {!lens && <div aria-hidden="true" className="lg-edge absolute inset-0 rounded-full" />}
+        <div aria-hidden="true" className="lg-rim absolute inset-0 rounded-full" />
 
         <motion.form
           ref={formRef}
@@ -109,16 +129,8 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
             e.preventDefault();
             submit(text);
           }}
-          className="liquid-glass absolute inset-0 rounded-full overflow-hidden pointer-events-auto flex items-center gap-3 md:gap-4 pl-6 pr-1.5 md:pl-7 md:pr-2"
+          className="font-system absolute inset-0 rounded-full pointer-events-auto flex items-center gap-3 md:gap-4 pl-6 pr-1.5 md:pl-7 md:pr-2"
         >
-          {/* Clear glass on the photo, smoked glass on the white page: the
-              dark tint fills in as the page turns, under the sheen and rim. */}
-          <motion.span
-            aria-hidden="true"
-            style={{ opacity: black }}
-            className="absolute inset-0 rounded-full bg-[radial-gradient(120%_160%_at_30%_0%,#2a2d33_0%,#0b0c0e_60%)]"
-          />
-          <span aria-hidden="true" className="liquid-glass-sheen" />
           <label htmlFor={inputId} className="sr-only">
             Your dates and what you would love to see and do
           </label>
@@ -131,12 +143,13 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
             autoComplete="off"
             enterKeyHint="go"
             placeholder={prompt}
-            className="relative z-[3] flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/75 text-[16px] md:text-[19px] font-medium tracking-[-0.01em] [text-shadow:0_1px_8px_rgba(0,0,0,0.25)] focus-visible:!outline-none focus-visible:!shadow-none"
+            className="flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/80 text-[17px] md:text-[19px] font-normal tracking-[-0.022em] focus-visible:!outline-none focus-visible:!shadow-none"
           />
+          {/* The one primary action: a filled capsule on the glass, not more glass. */}
           <button
             type="submit"
             aria-label="Plan my trip"
-            className="group liquid-glass-button z-[3] shrink-0 h-12 w-12 md:w-auto md:h-[52px] md:px-6 rounded-full flex items-center justify-center text-white text-[14px] font-semibold active:scale-[0.97] focus-visible:!rounded-full"
+            className="group lg-cta shrink-0 h-12 w-12 md:w-auto md:h-[52px] md:px-6 rounded-full flex items-center justify-center text-[15px] font-semibold tracking-[-0.01em] active:scale-[0.97] focus-visible:!rounded-full"
           >
             <span className="hidden md:inline">Plan my trip</span>
             <span aria-hidden="true" className="reveal-arrow">

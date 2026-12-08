@@ -48,8 +48,8 @@ export default function HomeHero() {
               white veil whitens the page as you scroll, and anything black in
               it is a window onto the photo. HIGHTUNIS starts white on the
               photo and turns black, so as the page whitens the letters are
-              left as cut-outs with the photo showing through. The bar's
-              room is kept empty under it; the bar itself is layer 3. */}
+              left as cut-outs with the photo showing through. Under the
+              bar there is a window too; the bar itself is layer 3. */}
           <motion.div
             style={{ backgroundColor: bgWhiteValue }}
             className="absolute inset-0 z-10 w-full mix-blend-screen pointer-events-none"
@@ -58,7 +58,11 @@ export default function HomeHero() {
               <motion.h1 className={WORDMARK} style={{ color: wordmarkColor }}>
                 HIGHTUNIS
               </motion.h1>
-              <div aria-hidden="true" className={BAR_BOX} />
+              {/* A window onto the photo under the glass bar, like the
+                  letters: so the glass always has light to bend, and on
+                  the white page it is dark glass over the sea, not a
+                  grey slab over white. */}
+              <div aria-hidden="true" className={`${BAR_BOX} rounded-full bg-black`} />
             </div>
 
             <motion.div
