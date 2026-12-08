@@ -4,6 +4,7 @@ import PageTransition from "@/app/components/PageTransition";
 import SmoothScroll from "@/app/components/SmoothScroll";
 import StickyMobileCta from "@/app/components/StickyMobileCta";
 import { PlannerProvider } from "@/app/components/planner/PlannerProvider";
+import { INTRO_SCRIPT } from "@/app/components/introScript";
 
 export default function SiteLayout({
   children,
@@ -12,6 +13,9 @@ export default function SiteLayout({
 }>) {
   return (
     <SmoothScroll>
+      {/* Runs as the HTML is parsed, before the page is drawn: it decides
+          whether this visit plays the homepage hero's entrance. */}
+      <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
       <PlannerProvider>
       {/* First thing in the tab order: lets a keyboard or screen reader user
           jump the whole navigation. Visible only while focused. */}

@@ -1,27 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowUpRight,
   BedDouble,
-  CalendarDays,
   CarFront,
   Check,
-  Clock,
-  Coffee,
   DoorOpen,
-  MapPin,
   Moon,
   PlaneLanding,
   PlaneTakeoff,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
   Star,
   Ticket,
-  Info,
-  Users,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -33,6 +24,14 @@ import {
   type TransportAddOn,
   type TransportAddOnKind,
 } from "@/lib/planner/types";
+
+/*
+ * The plan is content, not controls, so none of it is glass (Liquid Glass is
+ * kept for the chat's floating header and composer). It is laid out like
+ * Apple's grouped lists: solid white cards on a light grey ground, rows in
+ * inset groups with hairline separators, hierarchy from size and weight, and
+ * one prominent action, "Request this plan". Book links are secondary.
+ */
 
 const eurFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 export const eur = (n: number) => eurFormat.format(n);
@@ -58,6 +57,13 @@ const hours = (minutes: number | null) => (minutes ? `about ${Math.round(minutes
 /** The sea and sky of the hero, for a day with no photo of its own. */
 const SEA = "bg-[radial-gradient(120%_120%_at_20%_0%,#cfe8ff_0%,#62b6ff_40%,#1f4fd1_100%)]";
 const BLUE = "text-[#1f4fd1]";
+/** The grey of Apple's grouped lists, behind the cards and inside them. */
+const GROUND = "bg-[#f5f5f7]";
+/** An inset group: rows on grey, inside a white card. */
+const GROUP = `rounded-[18px] ${GROUND} overflow-hidden`;
+/** A hairline between rows, starting after the icon, as in iOS lists. */
+const SEPARATOR =
+  "relative before:absolute before:top-0 before:right-0 before:left-[62px] before:h-px before:bg-black/[0.07] first:before:hidden";
 
 /**
  * A supplier photo. Plain <img> on purpose: these come from LiteAPI and
@@ -74,6 +80,7 @@ function Photo({ src, alt, className = "aspect-[16/10]", fallback = "bg-stone" }
   );
 }
 
+/** A secondary action: a small white capsule on the grey row. */
 function BookingTag({ bookedBy, url, name }: { bookedBy: string; url: string | null; name: string }) {
   if (bookedBy === "partner_link" && url) {
     return (
@@ -81,26 +88,51 @@ function BookingTag({ bookedBy, url, name }: { bookedBy: string; url: string | n
         href={url}
         target="_blank"
         rel="noopener noreferrer sponsored"
-        className="inline-flex items-center gap-1.5 rounded-full bg-black text-white px-5 py-2.5 text-[14px] font-semibold hover:bg-black/80 transition-colors focus-visible:!rounded-full"
+        className={`inline-flex items-center gap-1 h-9 rounded-full bg-white px-4 text-[14px] font-semibold ${BLUE} shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-[#1f4fd1] hover:text-white transition-colors focus-visible:!rounded-full`}
       >
         Book <span className="sr-only">{name} (opens in a new tab)</span>
-        <ArrowUpRight size={16} aria-hidden="true" />
+        <ArrowUpRight size={15} strokeWidth={2.25} aria-hidden="true" />
       </a>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-black/65">
-      <Check size={15} aria-hidden="true" /> HighTunis arranges it
+    <span className="inline-flex items-center gap-1 text-[13px] text-black/55">
+      <Check size={14} strokeWidth={2.25} aria-hidden="true" /> HighTunis arranges it
     </span>
   );
 }
 
-/** A small fact with its icon: "about 3 h", "4.8", "Breakfast included". */
-function Fact({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
+/** Short facts in one line, with a middle dot between them. */
+function Facts({ children }: { children: React.ReactNode[] }) {
+  const facts = children.filter(Boolean);
+  if (facts.length === 0) return null;
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <Icon size={15} aria-hidden="true" className="shrink-0 text-black/45" />
-      {children}
+    <p className="mt-0.5 text-[13px] leading-snug text-black/55">
+      {facts.map((f, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span aria-hidden="true"> · </span>}
+          <span className="whitespace-nowrap">{f}</span>
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
+/** A row's icon, on a small white tile. */
+function Tile({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span className={`w-9 h-9 rounded-[10px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06)] flex items-center justify-center shrink-0 ${BLUE}`}>
+      <Icon size={18} strokeWidth={2} aria-hidden="true" />
+    </span>
+  );
+}
+
+/** A price, right-aligned, with what it covers under it. */
+function Price({ amount, note }: { amount: React.ReactNode; note?: React.ReactNode }) {
+  return (
+    <span className="text-right leading-tight">
+      <span className="block text-[16px] font-semibold tabular-nums tracking-[-0.01em]">{amount}</span>
+      {note && <span className="block mt-0.5 text-[12px] text-black/50">{note}</span>}
     </span>
   );
 }
@@ -199,11 +231,11 @@ const ADD_ON: Record<TransportAddOnKind, { text: string; icon: LucideIcon }> = {
 const EASE = [0.22, 1, 0.36, 1] as const;
 const rise = {
   hidden: { opacity: 0, y: 32, transition: { duration: 0.2 } },
-  shown: (delay: number = 0) => ({ opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE, delay, staggerChildren: 0.08, delayChildren: delay + 0.15 } }),
+  shown: (delay: number = 0) => ({ opacity: 1, y: 0, transition: { duration: 0.6, ease: EASE, delay, staggerChildren: 0.06, delayChildren: delay + 0.15 } }),
 };
 const rowIn = {
-  hidden: { opacity: 0, x: -14 },
-  shown: { opacity: 1, x: 0, transition: { duration: 0.4, ease: EASE } },
+  hidden: { opacity: 0, y: 8 },
+  shown: { opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE } },
 };
 const photoIn = {
   hidden: { scale: 1.08 },
@@ -212,62 +244,54 @@ const photoIn = {
 
 /** One row inside a day: an icon, what it is, a few facts, and its price or Book. */
 function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
-  let Icon: LucideIcon;
+  let icon: LucideIcon;
   let title: React.ReactNode;
-  let facts: React.ReactNode = null;
+  let facts: React.ReactNode[] = [];
   let side: React.ReactNode = null;
 
   switch (item.kind) {
     case "transfer": {
       const t = item.transfer;
-      Icon = CarFront;
+      icon = CarFront;
       title = (
         <>
           {t.from} <span aria-hidden="true">→</span>
           <span className="sr-only">to</span> {t.to}
         </>
       );
-      facts = (
-        <>
-          {t.durationMinutes ? <Fact icon={Clock}>{hours(t.durationMinutes)}</Fact> : null}
-          <Fact icon={CarFront}>
-            {t.vehicles > 1 ? `${t.vehicles} × ` : ""}private {t.vehicle}
-          </Fact>
-        </>
-      );
-      side = t.totalEur === null ? <span className="text-[14px] text-black/65">Price on request</span> : <span className="text-[17px] font-semibold">{eur(t.totalEur)}</span>;
+      facts = [hours(t.durationMinutes), `${t.vehicles > 1 ? `${t.vehicles} × ` : ""}private ${t.vehicle}`];
+      side = t.totalEur === null ? <Price amount={<span className="text-[14px] font-medium text-black/60">Price on request</span>} /> : <Price amount={eur(t.totalEur)} />;
       break;
     }
     case "experience": {
       const e = item.experience;
-      Icon = Ticket;
+      icon = Ticket;
       title = e.title;
-      facts = (
-        <>
-          {e.duration ? <Fact icon={Clock}>{e.duration}</Fact> : null}
-          {e.rating !== null ? (
-            <Fact icon={Star}>
-              {e.rating.toFixed(1)}
-              {e.reviews ? <span className="text-black/50"> ({e.reviews.toLocaleString("en-GB")})</span> : null}
-            </Fact>
-          ) : null}
-        </>
-      );
+      facts = [
+        e.duration,
+        e.rating !== null ? (
+          <>
+            <Star size={12} aria-hidden="true" className="inline -mt-0.5 mr-1 fill-current" />
+            {e.rating.toFixed(1)}
+            {e.reviews ? ` (${e.reviews.toLocaleString("en-GB")})` : ""}
+          </>
+        ) : null,
+      ];
       side = (
         <>
           {e.priceForParty ? (
             // Viator's own price for this party and day: the total they will see.
-            <span className="text-[17px] font-semibold">
-              {eurExact(e.totalEur)}{" "}
-              <span className="text-[13px] font-normal text-black/60">
-                for {guests} guest{guests === 1 ? "" : "s"}
-              </span>
-            </span>
+            <Price amount={eurExact(e.totalEur)} note={`for ${guests} guest${guests === 1 ? "" : "s"}`} />
           ) : (
-            <span className="text-[17px] font-semibold">
-              <span className="text-[13px] font-normal text-black/60">from</span> {eurExact(e.fromPriceEur)}{" "}
-              <span className="text-[13px] font-normal text-black/60">per person</span>
-            </span>
+            <Price
+              amount={
+                <>
+                  <span className="text-[12px] font-normal text-black/50">from </span>
+                  {eurExact(e.fromPriceEur)}
+                </>
+              }
+              note="per person"
+            />
           )}
           <BookingTag bookedBy={e.bookedBy} url={e.url} name={e.title} />
         </>
@@ -276,44 +300,36 @@ function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
     }
     case "checkin": {
       const s = item.stay;
-      Icon = BedDouble;
+      icon = BedDouble;
       title = s.name;
-      facts = (
-        <>
-          <Fact icon={Moon}>
-            {s.nights} night{s.nights === 1 ? "" : "s"}
-          </Fact>
-          {s.board ? <Fact icon={Coffee}>{s.board}</Fact> : null}
-          {s.refundable === true ? <Fact icon={ShieldCheck}>Free cancellation</Fact> : null}
-          {s.refundable === false ? <Fact icon={ShieldAlert}>Non-refundable</Fact> : null}
-          {s.kind === "partner" ? <Fact icon={Sparkles}>HighTunis partner</Fact> : null}
-        </>
-      );
+      facts = [
+        `${s.nights} night${s.nights === 1 ? "" : "s"}`,
+        s.board,
+        s.refundable === true ? "Free cancellation" : s.refundable === false ? "Non-refundable" : null,
+        s.kind === "partner" ? "HighTunis partner" : null,
+      ];
       side = (
         <>
-          <span className="text-right">
-            <span className="block text-[17px] font-semibold">{eur(s.totalEur)}</span>
-            {s.payLocallyEur > 0 && <span className="block text-[12px] text-black/55">+ {eur(s.payLocallyEur)} at the hotel</span>}
-          </span>
+          <Price amount={eur(s.totalEur)} note={s.payLocallyEur > 0 ? `+ ${eur(s.payLocallyEur)} at the hotel` : undefined} />
           <BookingTag bookedBy={s.bookedBy} url={s.bookingUrl} name={s.name} />
         </>
       );
       break;
     }
     case "night":
-      Icon = Moon;
+      icon = Moon;
       title = (
         <>
-          <span className="text-black/55">Night at </span>
+          <span className="font-normal text-black/55">Night at </span>
           {item.stay.name}
         </>
       );
       break;
     case "checkout":
-      Icon = DoorOpen;
+      icon = DoorOpen;
       title = (
         <>
-          <span className="text-black/55">Check out of </span>
+          <span className="font-normal text-black/55">Check out of </span>
           {item.stay.name}
         </>
       );
@@ -321,16 +337,57 @@ function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
   }
 
   return (
-    <motion.li variants={rowIn} className="flex flex-wrap items-start sm:items-center gap-x-3 sm:gap-x-4 gap-y-3 rounded-2xl bg-[#f4f4f2] p-3 md:p-4">
-      <span className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white flex items-center justify-center shrink-0 ${BLUE}`}>
-        <Icon size={20} aria-hidden="true" />
-      </span>
+    <motion.li variants={rowIn} className={`${SEPARATOR} flex flex-wrap items-center gap-x-3.5 gap-y-3 px-3.5 py-3.5 md:px-4`}>
+      <Tile icon={icon} />
       <div className="min-w-0 flex-1 basis-[180px]">
-        <p className="text-[16px] font-medium leading-snug">{title}</p>
-        {facts && <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-black/65">{facts}</p>}
+        <p className="text-[15px] font-semibold leading-snug tracking-[-0.01em]">{title}</p>
+        <Facts>{facts}</Facts>
       </div>
       {side && <div className="flex items-center gap-3 ml-auto">{side}</div>}
     </motion.li>
+  );
+}
+
+/** A transport choice for the day, switched on or off, as an iOS settings row. */
+function SwitchRow({
+  on,
+  onToggle,
+  icon,
+  label,
+  detail,
+}: {
+  on: boolean;
+  onToggle: () => void;
+  icon: LucideIcon;
+  label: string;
+  detail: React.ReactNode;
+}) {
+  return (
+    <li className={SEPARATOR}>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        onClick={onToggle}
+        className="w-full flex items-center gap-3.5 px-3.5 md:px-4 py-3 text-left hover:bg-black/[0.025] transition-colors focus-visible:!outline-offset-[-3px]"
+      >
+        <Tile icon={icon} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold leading-snug tracking-[-0.01em]">{label}</span>
+          <span className="block mt-0.5 text-[13px] leading-snug text-black/55">{detail}</span>
+        </span>
+        <span
+          aria-hidden="true"
+          className={`relative shrink-0 w-[46px] h-[28px] rounded-full transition-colors duration-200 ${on ? "bg-[#1f4fd1]" : "bg-black/[0.14]"}`}
+        >
+          <span
+            className={`absolute top-[2px] left-[2px] w-6 h-6 rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,0.2)] transition-transform duration-200 ease-out ${
+              on ? "translate-x-[18px]" : ""
+            }`}
+          />
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -380,114 +437,100 @@ function DayCard({
     return () => io.disconnect();
   }, [revealClockRef]);
   const { inView, delay } = reveal;
-  const showToggles = (onToggleAddOn && day.addOnKinds.length > 0) || (onToggleTransfer && day.transfers.length > 0);
-  const pill = (on: boolean) =>
-    `inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-[14px] font-medium transition-colors focus-visible:!rounded-full ${
-      on ? "bg-black text-white" : "border border-black/20 text-black/80 hover:border-black hover:text-black"
-    }`;
+  const drives = onToggleTransfer ? day.transfers : [];
+  const kinds = onToggleAddOn ? day.addOnKinds : [];
+  const heading = day.number ? `Day ${day.number}` : "Departure";
 
   return (
     <li ref={ref} aria-label={day.number ? `Day ${day.number} of ${total}, ${longDate(day.date)}` : `Departure, ${longDate(day.date)}`}>
-    <motion.div
-      variants={rise}
-      custom={delay}
-      initial={reduceMotion ? false : "hidden"}
-      animate={reduceMotion || inView ? "shown" : "hidden"}
-      className="rounded-[28px] bg-white border border-black/10 overflow-hidden md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]"
-    >
-      {/* The photo fills its column but never sets the card's height. */}
-      <div className="relative overflow-hidden h-48 sm:h-56 md:h-auto md:min-h-[280px]">
-        <motion.div variants={photoIn} className="absolute inset-0">
-          <Photo src={day.photo} alt="" className="h-full" fallback={SEA} />
-        </motion.div>
-        <span className="absolute top-4 left-4 rounded-2xl bg-white/95 backdrop-blur px-4 py-2 text-center shadow-sm">
-          {day.number ? (
-            <>
-              <span className="block text-[12px] font-medium text-black/60">Day</span>
-              <span className="block text-[28px] font-semibold leading-none tabular-nums">{day.number}</span>
-            </>
-          ) : (
-            <>
-              <PlaneTakeoff size={22} aria-hidden="true" className="mx-auto" />
-              <span className="block mt-1 text-[12px] font-medium">Departure</span>
-            </>
-          )}
-        </span>
-      </div>
+      <motion.div
+        variants={rise}
+        custom={delay}
+        initial={reduceMotion ? false : "hidden"}
+        animate={reduceMotion || inView ? "shown" : "hidden"}
+        className="rounded-[24px] bg-white overflow-hidden md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]"
+      >
+        {/* The photo fills its column but never sets the card's height. */}
+        <div className="relative overflow-hidden h-48 sm:h-56 md:h-auto md:min-h-[300px]">
+          <motion.div variants={photoIn} className="absolute inset-0">
+            <Photo src={day.photo} alt="" className="h-full" fallback={SEA} />
+          </motion.div>
+        </div>
 
-      <div className="p-5 md:p-7 flex flex-col gap-4 min-w-0">
-        <div>
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px] text-black/65">
-            <Fact icon={CalendarDays}>{longDate(day.date)}</Fact>
-            {day.location && <Fact icon={MapPin}>{day.location}</Fact>}
-          </p>
-          <h4 className="mt-2 text-[22px] md:text-[26px] font-medium tracking-[-0.02em] leading-tight">{day.title}</h4>
-          {day.activities.length > 0 && (
-            <ul className="mt-3 space-y-1.5 text-[16px] text-black/75">
-              {day.activities.map((a) => (
-                <li key={a} className="flex gap-2.5">
-                  <Check size={18} aria-hidden="true" className={`mt-0.5 shrink-0 ${BLUE}`} />
-                  {a}
-                </li>
+        <div className="p-5 md:p-7 flex flex-col gap-5 min-w-0">
+          <div>
+            <p className="text-[13px] leading-snug">
+              <span className={`font-semibold ${BLUE}`}>{heading}</span>
+              <span className="text-black/50">
+                {" · "}
+                {longDate(day.date)}
+                {day.location ? ` · ${day.location}` : ""}
+              </span>
+            </p>
+            <h4 className="mt-1.5 text-[24px] md:text-[28px] font-semibold tracking-[-0.025em] leading-[1.12]">{day.title}</h4>
+            {day.activities.length > 0 && (
+              <ul className="mt-3 space-y-1.5 text-[15px] leading-relaxed text-black/70">
+                {day.activities.map((a) => (
+                  <li key={a} className="flex gap-3">
+                    <span aria-hidden="true" className="mt-[10px] w-[5px] h-[5px] rounded-full bg-[#1f4fd1] shrink-0" />
+                    {a}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {day.items.length > 0 && (
+            <ul className={GROUP}>
+              {day.items.map((item) => (
+                <ItemRow key={`${item.kind}-${"stay" in item ? item.stay.ref : item.kind === "transfer" ? item.transfer.ref : item.experience.ref}`} item={item} guests={guests} />
               ))}
             </ul>
           )}
-        </div>
 
-        {day.items.length > 0 && (
-          <ul className="flex flex-col gap-2.5">
-            {day.items.map((item) => (
-              <ItemRow key={`${item.kind}-${"stay" in item ? item.stay.ref : item.kind === "transfer" ? item.transfer.ref : item.experience.ref}`} item={item} guests={guests} />
-            ))}
-          </ul>
-        )}
-
-        {showToggles && (
-          <motion.div variants={rowIn} className="mt-auto pt-1">
-            <p className="text-[14px] text-black/60 mb-2">Transport for this day</p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label={`Transport for ${longDate(day.date)}`}>
-              {onToggleTransfer &&
-                day.transfers.map((t) => {
-                  const on = !removedTransfers.has(t.ref);
-                  return (
-                    <button key={t.ref} type="button" aria-pressed={on} onClick={() => onToggleTransfer(t.ref)} className={pill(on)}>
-                      {on ? <Check size={16} aria-hidden="true" /> : <CarFront size={16} aria-hidden="true" />}
-                      Private driver
-                      <span className="sr-only">
-                        {" "}from {t.from} to {t.to}
-                      </span>
-                    </button>
-                  );
-                })}
-              {onToggleAddOn && day.addOnKinds.map((kind) => {
-                const on = addOns.some((a) => a.kind === kind && a.date === day.date);
-                const { text, icon: Icon } = ADD_ON[kind];
-                return (
-                  <button
+          {drives.length + kinds.length > 0 && (
+            <motion.div variants={rowIn} className="mt-auto">
+              <p className="px-1 mb-2 text-[13px] font-semibold text-black/50">Transport</p>
+              <ul className={GROUP} role="group" aria-label={`Transport for ${longDate(day.date)}`}>
+                {drives.map((t) => (
+                  <SwitchRow
+                    key={t.ref}
+                    on={!removedTransfers.has(t.ref)}
+                    onToggle={() => onToggleTransfer?.(t.ref)}
+                    icon={CarFront}
+                    label="Private driver"
+                    detail={
+                      <>
+                        {t.from} <span aria-hidden="true">→</span>
+                        <span className="sr-only">to</span> {t.to}
+                      </>
+                    }
+                  />
+                ))}
+                {kinds.map((kind) => (
+                  <SwitchRow
                     key={kind}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => onToggleAddOn({ kind, date: day.date })}
-                    className={pill(on)}
-                  >
-                    {on ? <Check size={16} aria-hidden="true" /> : <Icon size={16} aria-hidden="true" />}
-                    {text}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </div>
-    </motion.div>
+                    on={addOns.some((a) => a.kind === kind && a.date === day.date)}
+                    onToggle={() => onToggleAddOn?.({ kind, date: day.date })}
+                    icon={ADD_ON[kind].icon}
+                    label={ADD_ON[kind].text}
+                    detail="HighTunis quotes it with your plan"
+                  />
+                ))}
+              </ul>
+            </motion.div>
+          )}
+        </div>
+      </motion.div>
     </li>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** A white card on the grey ground, for the parts after the days. */
+function Card({ title, children, className = "" }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className="mt-8">
-      <h3 className="text-[15px] font-semibold mb-3">{title}</h3>
+    <section className={`rounded-[24px] bg-white p-5 md:p-7 ${className}`}>
+      <h3 className="text-[19px] font-semibold tracking-[-0.02em]">{title}</h3>
       {children}
     </section>
   );
@@ -528,19 +571,16 @@ export default function PlanView({
   const sortedAddOns = [...addOns].sort((a, b) => a.date.localeCompare(b.date));
   const { cards, unplaced } = dayCards(plan, removed);
   return (
-    <div className="mt-4 rounded-[28px] bg-[#f4f4f2] p-4 md:p-7">
-      <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[15px] text-black/70">
-        <Fact icon={CalendarDays}>
-          {shortDate(plan.checkin)} – {shortDate(plan.checkout)}
-        </Fact>
-        <Fact icon={Users}>
-          {travellers} guest{travellers === 1 ? "" : "s"}
-        </Fact>
-      </p>
-      <p className="mt-3 max-w-[760px] text-[16px] leading-relaxed">{plan.intro}</p>
+    <div className={`mt-5 rounded-[32px] ${GROUND} p-2 md:p-2.5 flex flex-col gap-2 md:gap-2.5`}>
+      <div className="px-4 pt-4 pb-3 md:px-6 md:pt-6 md:pb-4">
+        <p className="text-[13px] font-semibold text-black/50">
+          {shortDate(plan.checkin)} – {shortDate(plan.checkout)} · {travellers} guest{travellers === 1 ? "" : "s"}
+        </p>
+        <p className="mt-2 max-w-[760px] text-[17px] md:text-[19px] leading-[1.45] tracking-[-0.012em] text-black/85">{plan.intro}</p>
+      </div>
 
-      <section className="mt-6" aria-label="Day by day">
-        <ol className="flex flex-col gap-5">
+      <section aria-label="Day by day">
+        <ol className="flex flex-col gap-2 md:gap-2.5">
           {cards.map((day) => (
             <DayCard
               key={day.key}
@@ -559,90 +599,99 @@ export default function PlanView({
       </section>
 
       {unplaced.length > 0 && (
-        <Section title="Also in your plan">
+        <Card title="Also in your plan">
           <motion.ul
             variants={rise}
             initial={reduceMotion ? false : "hidden"}
             whileInView="shown"
             viewport={{ once: true, amount: 0.2 }}
-            className="flex flex-col gap-2.5 rounded-[28px] bg-white border border-black/10 p-4 md:p-5"
+            className={`mt-4 ${GROUP}`}
           >
             {unplaced.map((item, i) => (
               <ItemRow key={i} item={item} guests={travellers} />
             ))}
           </motion.ul>
-        </Section>
+        </Card>
       )}
 
       {plan.notes.length > 0 && (
-        <Section title="Good to know">
-          <ul className="space-y-2 text-[15px] text-black/75">
+        <Card title="Good to know">
+          <ul className="mt-3 space-y-2 text-[15px] leading-relaxed text-black/70">
             {plan.notes.map((n) => (
-              <li key={n} className="flex gap-2.5">
-                <Info size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-black/45" />
+              <li key={n} className="flex gap-3">
+                <span aria-hidden="true" className="mt-[10px] w-[5px] h-[5px] rounded-full bg-black/30 shrink-0" />
                 {n}
               </li>
             ))}
           </ul>
-        </Section>
+        </Card>
       )}
 
-      <Section title="Indicative total">
-        <dl className="text-[15px] rounded-2xl bg-white px-4 py-2 md:max-w-[520px]">
-          {(
-            [
-              ["Stays", totals.staysEur, false],
-              ["Transfers", totals.transfersEur, pendingCount > 0],
-              ["Experiences", totals.experiencesEur, false],
-            ] as const
-          )
-            .filter(([, v, pending]) => v > 0 || pending)
-            .map(([k, v, pending]) => (
-              <div key={k} className="flex justify-between py-1">
-                <dt>{k}</dt>
-                <dd>{v > 0 ? `${eur(v)}${pending ? " + on request" : ""}` : "On request"}</dd>
+      <Card title="Indicative total" className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-x-12">
+        <div className="md:row-start-2">
+          <dl className="mt-3 text-[15px]">
+            {(
+              [
+                ["Stays", totals.staysEur, false],
+                ["Transfers", totals.transfersEur, pendingCount > 0],
+                ["Experiences", totals.experiencesEur, false],
+              ] as const
+            )
+              .filter(([, v, pending]) => v > 0 || pending)
+              .map(([k, v, pending]) => (
+                <div key={k} className="flex justify-between gap-4 py-2.5 border-b border-black/[0.07]">
+                  <dt className="text-black/70">{k}</dt>
+                  <dd className="tabular-nums font-medium">{v > 0 ? `${eur(v)}${pending ? " + on request" : ""}` : "On request"}</dd>
+                </div>
+              ))}
+            {sortedAddOns.length > 0 && (
+              <div className="flex justify-between gap-4 py-2.5 border-b border-black/[0.07]">
+                <dt className="text-black/70">Transport add-ons ({sortedAddOns.length})</dt>
+                <dd className="font-medium">On request</dd>
               </div>
-            ))}
-          {sortedAddOns.length > 0 && (
-            <div className="flex justify-between py-1">
-              <dt>Transport add-ons ({sortedAddOns.length})</dt>
-              <dd>On request</dd>
-            </div>
-          )}
-          <div className="flex justify-between py-2 mt-1 border-t border-black/15 text-base font-bold">
-            <dt>Total</dt>
-            <dd>{totals.totalEur > 0 ? eur(totals.totalEur) : "On request"}</dd>
-          </div>
-        </dl>
-        <p className="mt-2 text-xs text-black/60 leading-relaxed md:max-w-[640px]">
-          {pendingCount > 0 && (
-            <>
-              {pendingCount === 1 ? "The transfer marked price on request is" : "Transfers marked price on request are"} not in the total;
-              HighTunis quotes {pendingCount === 1 ? "it" : "them"} when confirming your plan.{" "}
-            </>
-          )}
-          {sortedAddOns.length > 0 && <>Transport add-ons are quoted by HighTunis too. </>}
-          {totals.payLocallyEur > 0 && <>Plus {eur(totals.payLocallyEur)} in local taxes paid at the hotels. </>}
-          {totals.partnerLinksEur > 0 && <>Items marked Book ({eur(totals.partnerLinksEur)}) are booked and paid directly with our partners. </>}
-          {totals.hightunisEur > 0 && (
-            <>
-              HighTunis arranges {totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability
-              and price with you before anything is booked.{" "}
-            </>
-          )}
-          Prices are indicative until confirmed.
-        </p>
-      </Section>
+            )}
+          </dl>
+          <p className="mt-3 text-[12px] text-black/50 leading-relaxed">
+            {pendingCount > 0 && (
+              <>
+                {pendingCount === 1 ? "The transfer marked price on request is" : "Transfers marked price on request are"} not in the total;
+                HighTunis quotes {pendingCount === 1 ? "it" : "them"} when confirming your plan.{" "}
+              </>
+            )}
+            {sortedAddOns.length > 0 && <>Transport add-ons are quoted by HighTunis too. </>}
+            {totals.payLocallyEur > 0 && <>Plus {eur(totals.payLocallyEur)} in local taxes paid at the hotels. </>}
+            {totals.partnerLinksEur > 0 && <>Items marked Book ({eur(totals.partnerLinksEur)}) are booked and paid directly with our partners. </>}
+            {totals.hightunisEur > 0 && (
+              <>
+                HighTunis arranges {totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability
+                and price with you before anything is booked.{" "}
+              </>
+            )}
+            Prices are indicative until confirmed.
+          </p>
+        </div>
 
-      {onRequest && (
-        <button
-          type="button"
-          onClick={onRequest}
-          className="mt-6 w-full md:max-w-[520px] rounded-full bg-black text-white px-6 py-4 text-[15px] font-semibold hover:bg-black/80 transition-colors focus-visible:!rounded-full"
-        >
-          Request this plan
-        </button>
-      )}
+        <div className="mt-6 md:mt-0 md:row-start-2 flex flex-col justify-end">
+          <dl>
+            <div>
+              <dt className="text-[13px] font-semibold text-black/50">Total</dt>
+              <dd className="mt-1 text-[40px] md:text-[48px] font-semibold tracking-[-0.035em] leading-none tabular-nums">
+                {totals.totalEur > 0 ? eur(totals.totalEur) : "On request"}
+              </dd>
+            </div>
+          </dl>
+          {onRequest && (
+            // The one prominent action in the plan.
+            <button
+              type="button"
+              onClick={onRequest}
+              className="mt-5 w-full h-[54px] rounded-full bg-black text-white text-[16px] font-semibold tracking-[-0.01em] hover:bg-black/85 active:scale-[0.99] transition focus-visible:!rounded-full"
+            >
+              Request this plan
+            </button>
+          )}
+        </div>
+      </Card>
     </div>
   );
 }

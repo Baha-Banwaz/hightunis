@@ -53,7 +53,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth">
+    // suppressHydrationWarning: the intro's inline script sets data-intro on <html> before React hydrates
+    <html lang="en" className="scroll-smooth" suppressHydrationWarning>
       {/* suppressHydrationWarning: browser extensions inject attributes into <body> before React hydrates */}
       <body
         suppressHydrationWarning

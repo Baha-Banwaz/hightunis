@@ -7,8 +7,8 @@ import { TRANSPORT_ADD_ONS, type TransferLine, type TransportAddOn } from "@/lib
 import { shortDate } from "./PlanView";
 
 const fieldClass =
-  "w-full rounded-2xl border border-black/20 bg-white px-4 py-3 text-sm text-black placeholder:text-black/40 focus-visible:!rounded-2xl aria-[invalid=true]:border-red-700";
-const labelClass = "block text-[10px] font-bold uppercase tracking-[2px] mb-2";
+  "w-full rounded-[14px] border border-transparent bg-[#f5f5f7] px-4 py-3 text-[16px] text-black placeholder:text-black/40 focus-visible:!rounded-[14px] focus:bg-white focus:border-black/15 aria-[invalid=true]:border-red-700";
+const labelClass = "block text-[13px] font-semibold text-black/60 mb-1.5 px-1";
 
 /**
  * "Request this plan": name, email, phone, notes and consent. The plan is
@@ -82,8 +82,8 @@ export default function EnquiryForm({
 
   if (state === "sent") {
     return (
-      <div ref={doneRef} tabIndex={-1} role="status" className="mt-6 rounded-[28px] border border-black/10 bg-white p-5 md:p-6">
-        <p className="text-[10px] font-bold uppercase tracking-[2px]">Request received</p>
+      <div ref={doneRef} tabIndex={-1} role="status" className="mt-4 rounded-[24px] bg-white p-5 md:p-7 shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_12px_32px_-18px_rgba(0,0,0,0.2)]">
+        <p className="text-[19px] font-semibold tracking-[-0.02em]">Request received</p>
         <p className="mt-3 text-[15px] leading-relaxed">
           Thank you. Your plan is with our concierge, who will confirm availability and prices with you directly, usually within a day.
           {hasPartnerLinks && " Items marked Book can be reserved straight away on our partners' pages."}
@@ -96,17 +96,17 @@ export default function EnquiryForm({
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
   return (
-    <form onSubmit={submit} noValidate className="mt-6 rounded-[28px] border border-black/10 bg-white p-5 md:p-6 relative" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`} className="text-[10px] font-bold uppercase tracking-[2px]">
+    <form onSubmit={submit} noValidate className="mt-4 rounded-[24px] bg-white p-5 md:p-7 relative shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_12px_32px_-18px_rgba(0,0,0,0.2)]" aria-labelledby={`${id}-title`}>
+      <h3 id={`${id}-title`} className="text-[19px] font-semibold tracking-[-0.02em]">
         Request this plan
       </h3>
-      <p className="mt-2 text-sm text-black/70 leading-relaxed">
+      <p className="mt-1.5 text-[15px] text-black/60 leading-relaxed">
         We confirm everything by hand before anything is booked. No payment is taken here.
       </p>
 
       {addOns.length > 0 && (
-        <div className="mt-4 rounded-2xl bg-[#f4f4f2] px-4 py-3">
-          <p className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">Transport you added</p>
+        <div className="mt-4 rounded-[18px] bg-[#f5f5f7] px-4 py-3">
+          <p className="text-[13px] font-semibold text-black/60">Transport you added</p>
           <ul className="mt-2 text-sm space-y-1">
             {[...addOns]
               .sort((a, b) => a.date.localeCompare(b.date))
@@ -123,8 +123,8 @@ export default function EnquiryForm({
       )}
 
       {removedTransfers.length > 0 && (
-        <div className="mt-4 rounded-2xl bg-[#f4f4f2] px-4 py-3">
-          <p className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">Transport you removed</p>
+        <div className="mt-4 rounded-[18px] bg-[#f5f5f7] px-4 py-3">
+          <p className="text-[13px] font-semibold text-black/60">Transport you removed</p>
           <ul className="mt-2 text-sm space-y-1">
             {removedTransfers.map((t) => (
               <li key={t.ref} className="line-through decoration-black/40">
@@ -137,7 +137,7 @@ export default function EnquiryForm({
       )}
 
       {error && (
-        <p role="alert" className="mt-4 rounded-2xl border border-red-700 px-4 py-3 text-xs font-bold uppercase tracking-[2px] text-red-700 leading-[1.7]">
+        <p role="alert" className="mt-4 rounded-[14px] bg-red-50 px-4 py-3 text-[14px] font-medium text-red-700 leading-relaxed">
           {error}
         </p>
       )}
@@ -167,7 +167,7 @@ export default function EnquiryForm({
             onChange={(e) => setConsent(e.target.checked)}
             className="mt-0.5 w-5 h-5 shrink-0 accent-black cursor-pointer"
           />
-          <span className="text-[10px] font-bold uppercase tracking-[2px] leading-[1.8] text-black/70">
+          <span className="text-[13px] leading-[1.5] text-black/65">
             {CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", "")} and I have read the{" "}
             <Link href="/privacy" target="_blank" className="border-b border-black text-black">
               Privacy Policy
@@ -187,14 +187,14 @@ export default function EnquiryForm({
         <button
           type="submit"
           disabled={state === "sending"}
-          className="flex-1 rounded-full bg-black text-white px-6 py-4 text-[11px] font-bold uppercase tracking-[3px] hover:bg-black/80 transition-colors disabled:opacity-50"
+          className="flex-1 h-[54px] rounded-full bg-black text-white px-6 text-[16px] font-semibold tracking-[-0.01em] hover:bg-black/85 transition-colors disabled:opacity-50 focus-visible:!rounded-full"
         >
           {state === "sending" ? "Sending…" : "Send my request"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-full border border-black/20 px-6 py-4 text-[11px] font-bold uppercase tracking-[3px] hover:bg-black hover:text-white transition-colors"
+          className="h-[54px] rounded-full bg-black/[0.06] px-7 text-[16px] font-semibold tracking-[-0.01em] hover:bg-black/[0.1] transition-colors focus-visible:!rounded-full"
         >
           Back
         </button>

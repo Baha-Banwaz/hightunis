@@ -1,75 +1,71 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   motion,
   transform,
   useMotionValueEvent,
-  useReducedMotion,
   useTransform,
   type MotionValue,
 } from "framer-motion";
 import { usePlanner } from "@/app/components/planner/PlannerProvider";
-import { PLANNER_EXAMPLES, PLANNER_PROMPTS } from "@/app/components/planner/examples";
+import { PLANNER_PROMPTS } from "@/app/components/planner/examples";
 import { useTypewriter } from "@/app/components/planner/useTypewriter";
-import AiOrb from "@/app/components/planner/AiOrb";
-
-/**
- * The AI planner's bar: a liquid-glass pill that takes the place of the
- * HIGHTUNIS wordmark once the hero has turned white.
- *
- * Shape and position are shared with the black pill in HomeHero's blend
- * layer, which becomes a window onto the hero photo; this bar sits exactly
- * over that window and blurs the photo behind it. Keep both on
- * HERO_BAR_SHAPE, and keep this bar free of transforms, or the glass and the
- * window drift apart.
- */
-export const HERO_BAR_SHAPE =
-  "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(820px,calc(100vw-2rem))] h-16 md:h-[84px] rounded-full";
+import { BAR_BOX, HERO_STACK, WORDMARK } from "@/app/components/heroLayout";
+import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
 
 /*
- * Driven by the hero's own scrollYProgress, no timer. The photo fades to
- * white between 0.01 and 0.25 and the wordmark dissolves by 0.18, so the
- * glass comes in over 0.14 -> 0.25, while the window under it opens, and the
- * words around it just after, once the page behind them is nearly white.
+ * Driven by the hero's scrollYProgress, no timer. The page turns white
+ * between 0.01 and 0.25; over the same stretch the glass bar fills with
+ * dark glass, in step with the wordmark.
  *
- * Function-form transforms on purpose. framer-motion 12 hands a range-mapped
- * opacity derived from useScroll to a native ScrollTimeline, and with this
- * hero's target and offsets that timeline does not track the same progress:
- * the bar slid in but stayed at opacity 0. A function is never accelerated,
- * so the value follows exactly the scroll progress the hero uses.
+ * Function-form transforms on purpose: framer-motion 12 hands a range-mapped
+ * value derived from useScroll to a native ScrollTimeline, which with this
+ * hero's target and offsets does not track the same progress. A function is
+ * never accelerated, so it follows exactly the progress the hero uses.
  */
-export const BAR_IN_START = 0.14;
-export const BAR_IN_END = 0.25;
-const toBarOpacity = transform([BAR_IN_START, BAR_IN_END], [0, 1]);
-const toWordsOpacity = transform([0.18, 0.27], [0, 1]);
-const toWordsY = transform([0.18, 0.27], [14, 0]);
+export const TURN_START = 0.01;
+export const TURN_END = 0.25;
+// The dimming layer under the glass's highlights. Apple puts about 35%
+// black under clear glass over bright media; this starts lighter on the
+// photo and deepens as the page turns white, until the bar is dark glass
+// over the photo that HomeHero keeps showing behind it.
+const toDim = transform([TURN_START, TURN_END], [0.18, 0.62]);
+const LENS_ID = "hero-glass-lens";
+// Less blur than the plain pane: with the lens, the bending is what reads as glass.
+const LENS_FILTER = `url(#${LENS_ID}) blur(7px) saturate(185%) brightness(1.05)`;
+const toInk = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"]);
+// A soft shade keeps the white line readable on the photo, gone by the time it is black.
+const toInkShadow = transform([TURN_START, 0.15], ["0 1px 14px rgba(0, 0, 0, 0.55)", "0 1px 14px rgba(0, 0, 0, 0)"]);
+
+// The bar's entrance on the first visit (globals.css): each glass layer rises
+// on its own, together, since a parent fading would stop the glass from
+// seeing the photo behind it.
+const RISE = "hero-rise-glass [--d:1.05s]";
 
 export default function HeroPlannerBar({ progress }: { progress: MotionValue<number> }) {
-  const reduceMotion = useReducedMotion();
   const { open } = usePlanner();
   const inputId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const lens = useLensSupport();
   const [text, setText] = useState("");
-  // While the bar cannot be seen it must not be reachable either: inert takes
-  // it out of the tab order and the accessibility tree.
-  const [active, setActive] = useState(false);
+  // The hero is still in view, so the placeholder may type.
+  const [onScreen, setOnScreen] = useState(true);
 
-  // Example trips type themselves into the empty bar while it is showing.
-  const prompt = useTypewriter(PLANNER_PROMPTS, active && !text);
+  const prompt = useTypewriter(PLANNER_PROMPTS, onScreen && !text);
 
-  const barOpacity = useTransform(progress, toBarOpacity);
-  const wordsOpacity = useTransform(progress, toWordsOpacity);
-  const wordsY = useTransform(progress, toWordsY);
-  // Reduced motion: no fade or slide, it is simply there once the hero is white.
-  const stepped = useTransform(progress, (p) => (p >= BAR_IN_START ? 1 : 0));
+  const dim = useTransform(progress, toDim);
+  const ink = useTransform(progress, toInk);
+  const inkShadow = useTransform(progress, toInkShadow);
 
-  useMotionValueEvent(progress, "change", (p) => setActive(p >= BAR_IN_START));
+  const sync = (p: number) => setOnScreen(p < 1);
+  useMotionValueEvent(progress, "change", sync);
   // The page can load already scrolled into the hero (reload, Back), in which
   // case no change event arrives until the next scroll.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setActive(progress.get() >= BAR_IN_START));
+    const frame = requestAnimationFrame(() => sync(progress.get()));
     return () => cancelAnimationFrame(frame);
   }, [progress]);
 
@@ -91,77 +87,70 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
   };
 
   return (
-    <div inert={!active} aria-hidden={!active} className="absolute inset-0 z-20 pointer-events-none">
-      <motion.div
-        style={{ opacity: reduceMotion ? stepped : wordsOpacity, y: reduceMotion ? 0 : wordsY }}
-        className="absolute inset-x-0 bottom-[calc(50%+32px+22px)] md:bottom-[calc(50%+42px+32px)] px-6 text-center"
-      >
-        <p className="text-[10px] md:text-[11px] font-bold uppercase tracking-[3px] text-black/55">✦ AI concierge</p>
-        <h2 className="mt-3 text-[26px] md:text-[44px] font-medium tracking-[-0.03em] leading-[1.05] text-black">
-          Let our AI plan your trip.
-        </h2>
-        <p className="mt-3 mx-auto max-w-[34rem] text-[14px] md:text-[16px] leading-relaxed text-black/60">
-          Tell it your dates and what you love. It builds a day-by-day plan with stays, experiences and prices.
-        </p>
-      </motion.div>
+    <div className={`${HERO_STACK} z-20 pointer-events-none`}>
+      {/* Takes the wordmark's room, so the bar lands where HomeHero leaves space for it. */}
+      <div aria-hidden="true" className={`${WORDMARK} invisible`}>
+        HIGHTUNIS
+      </div>
 
-      <motion.form
-        ref={formRef}
-        role="search"
-        aria-label="Plan your trip with the AI concierge"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit(text);
-        }}
-        style={{ opacity: reduceMotion ? stepped : barOpacity }}
-        className={`${HERO_BAR_SHAPE} liquid-glass pointer-events-auto flex items-center gap-3 md:gap-5 pl-3 pr-2 md:pl-5 md:pr-3 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-black has-[input:focus-visible]:outline-offset-4`}
-      >
-        <AiOrb className="w-10 h-10 md:w-[52px] md:h-[52px]" />
-        <label htmlFor={inputId} className="sr-only">
-          Your dates and what you would love to see and do
-        </label>
-        <input
-          id={inputId}
-          type="text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={500}
-          autoComplete="off"
-          enterKeyHint="go"
-          placeholder={prompt}
-          className="flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/75 text-[16px] md:text-[26px] font-medium tracking-[-0.02em] focus-visible:!outline-none focus-visible:!shadow-none [text-shadow:0_1px_12px_rgba(0,0,0,0.25)]"
-        />
-        <button
-          type="submit"
-          aria-label="Plan my trip"
-          className="shrink-0 w-11 h-11 md:w-[60px] md:h-[60px] rounded-full bg-white text-black flex items-center justify-center shadow-[0_6px_20px_-6px_rgba(0,0,0,0.5)] hover:scale-105 active:scale-95 transition-transform focus-visible:!rounded-full"
+      <div ref={barRef} className={`${BAR_BOX} relative`}>
+        {/* Says what the bar is before anyone types: white on the photo, black on the white page. */}
+        <motion.p
+          style={{ color: ink, textShadow: inkShadow }}
+          className="hero-rise [--d:0.95s] absolute inset-x-0 bottom-full mb-3 md:mb-4 text-center text-[15px] md:text-[17px] font-normal"
         >
-          <ArrowUp className="w-5 h-5 md:w-6 md:h-6" strokeWidth={2.25} aria-hidden="true" />
-        </button>
-      </motion.form>
+          Plan your trip with our AI concierge
+        </motion.p>
 
-      {/* One row: on phones it scrolls sideways rather than wrapping, so it
-          stays short enough to clear the statement rising below it. */}
-      <motion.ul
-        aria-label="Examples"
-        style={{ opacity: reduceMotion ? stepped : wordsOpacity }}
-        className="absolute inset-x-0 top-[calc(50%+32px+16px)] md:top-[calc(50%+42px+24px)] mx-auto w-full max-w-[min(820px,100vw)] px-4 flex flex-nowrap md:flex-wrap md:justify-center gap-2 overflow-x-auto pointer-events-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {PLANNER_EXAMPLES.map((example) => (
-          <li key={example} className="shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setText(example);
-                submit(example);
-              }}
-              className="rounded-full border border-black/12 bg-white px-4 py-2 whitespace-nowrap text-[13px] font-medium text-black/75 hover:bg-black hover:text-white hover:border-black transition-colors focus-visible:!rounded-full"
-            >
-              {example}
-            </button>
-          </li>
-        ))}
-      </motion.ul>
+        {/* The glass, back to front: pane, dimming, edge (no lens), rim. Siblings, not nested. */}
+        <GlassLens id={LENS_ID} target={barRef} enabled={lens} />
+        <div
+          aria-hidden="true"
+          className={`lg-pane ${RISE} absolute inset-0 rounded-full`}
+          style={lens ? { backdropFilter: LENS_FILTER, WebkitBackdropFilter: LENS_FILTER } : undefined}
+        />
+        <motion.div aria-hidden="true" style={{ opacity: dim }} className={`${RISE} absolute inset-0 rounded-full bg-black`} />
+        {!lens && <div aria-hidden="true" className={`lg-edge ${RISE} absolute inset-0 rounded-full`} />}
+        <div aria-hidden="true" className={`lg-rim ${RISE} absolute inset-0 rounded-full`} />
+
+        <motion.form
+          ref={formRef}
+          role="search"
+          aria-label="Plan your trip with the AI concierge"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(text);
+          }}
+          className="font-system hero-rise-glass [--d:1.05s] absolute inset-0 rounded-full pointer-events-auto flex items-center gap-3 md:gap-4 pl-6 pr-1.5 md:pl-7 md:pr-2"
+        >
+          <label htmlFor={inputId} className="sr-only">
+            Your dates and what you would love to see and do
+          </label>
+          <input
+            id={inputId}
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={500}
+            autoComplete="off"
+            enterKeyHint="go"
+            placeholder={prompt}
+            className="flex-1 min-w-0 bg-transparent text-white caret-white placeholder:text-white/80 text-[17px] md:text-[19px] font-normal tracking-[-0.022em] focus-visible:!outline-none focus-visible:!shadow-none"
+          />
+          {/* The one primary action: a filled capsule on the glass, not more glass. */}
+          <button
+            type="submit"
+            aria-label="Plan my trip"
+            className="group lg-cta shrink-0 h-12 w-12 md:w-auto md:h-[52px] md:px-6 rounded-full flex items-center justify-center text-[15px] font-semibold tracking-[-0.01em] active:scale-[0.97] focus-visible:!rounded-full"
+          >
+            <span className="hidden md:inline">Plan my trip</span>
+            <span aria-hidden="true" className="reveal-arrow">
+              <ArrowRight className="w-[18px] h-[18px] shrink-0" strokeWidth={2.25} />
+            </span>
+          </button>
+        </motion.form>
+
+      </div>
     </div>
   );
 }
