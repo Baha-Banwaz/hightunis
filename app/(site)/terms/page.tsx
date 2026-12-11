@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, List, Section, Todo } from "@/app/components/LegalPage";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { Brand } from "@/app/components/Brand";
 
 export const metadata: Metadata = {
   title: "Terms and Conditions",
@@ -23,7 +24,7 @@ export default function TermsPage() {
     >
       <Section heading="Who you are dealing with">
         <p>
-          This website is operated by {SITE_CONFIG.name} from {SITE_CONFIG.headquarters.line1}, {SITE_CONFIG.headquarters.line2}. Using the site
+          This website is operated by <Brand /> from {SITE_CONFIG.headquarters.line1}, {SITE_CONFIG.headquarters.line2}. Using the site
           means accepting these terms.
         </p>
         <p>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
 import DatePicker from "@/app/components/DatePicker";
+import { brandSafe } from "@/app/components/Brand";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // 8–15 digits, optional leading +, spaces/dashes/dots/parentheses allowed
@@ -274,7 +275,7 @@ export default function BookingForm({
             className="mt-0.5 w-4 h-4 shrink-0 accent-black cursor-pointer"
           />
           <span className="text-[10px] font-bold uppercase tracking-[1.5px] leading-[1.7] text-black/70">
-            {CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", "")}{" "}
+            {brandSafe(CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", ""))}{" "}
             and I have read the{" "}
             <Link href="/privacy" target="_blank" className="border-b border-black text-black hover:opacity-50 transition-opacity">
               Privacy Policy

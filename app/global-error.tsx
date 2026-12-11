@@ -31,7 +31,7 @@ export default function GlobalError({
             Error
           </p>
           <h1 style={{ fontSize: "clamp(2.5rem,9vw,5rem)", fontWeight: 900, textTransform: "uppercase", letterSpacing: "-0.04em", lineHeight: 0.95, margin: "0.5rem 0 1.5rem" }}>
-            HighTunis is down
+            <span translate="no">HighTunis</span> is down
           </h1>
           <p style={{ fontSize: "1.125rem", lineHeight: 1.6, marginBottom: "2rem" }}>
             The site failed to start. This is our fault, not yours. Please try again shortly.

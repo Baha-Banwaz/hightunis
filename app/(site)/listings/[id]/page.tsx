@@ -10,6 +10,7 @@ import { logQueryError } from "@/lib/query-log";
 import { notFound } from "next/navigation";
 import BookingForm from "./BookingForm";
 import PropertyGallery from "./PropertyGallery";
+import { brandSafe } from "@/app/components/Brand";
 
 export const revalidate = 3600;
 
@@ -136,7 +137,7 @@ export default async function ListingDetail({
               The Architecture
             </h2>
             <p className="text-2xl md:text-4xl font-medium leading-[1.3] tracking-tight mb-24">
-              {property.description}
+              {brandSafe(property.description ?? "")}
             </p>
 
             <p className="text-base font-medium leading-[1.7] text-black/60 mb-24 max-w-2xl">

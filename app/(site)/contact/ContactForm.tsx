@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
+import { brandSafe } from "@/app/components/Brand";
 
 type Field = "name" | "email" | "type" | "message" | "consent";
 
@@ -196,7 +197,7 @@ export default function ContactForm() {
             className="mt-1 w-5 h-5 shrink-0 accent-black cursor-pointer"
           />
           <span className="text-xs font-bold uppercase tracking-[2px] leading-[1.8] text-black/70 group-hover:text-black transition-colors">
-            {CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", "")}{" "}
+            {brandSafe(CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", ""))}{" "}
             and I have read the{" "}
             <Link href="/privacy" target="_blank" className="border-b border-black text-black hover:opacity-50 transition-opacity">
               Privacy Policy

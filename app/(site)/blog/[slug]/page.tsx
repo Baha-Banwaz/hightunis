@@ -8,6 +8,7 @@ import { Breadcrumbs } from "@/app/components/Breadcrumbs";
 import { JsonLd, articleSchema, breadcrumbSchema } from "@/lib/structured-data";
 import { logQueryError } from "@/lib/query-log";
 import { notFound } from "next/navigation";
+import { brandSafe } from "@/app/components/Brand";
 
 export const revalidate = 3600;
 
@@ -112,7 +113,7 @@ export default async function BlogPostPage({
             {formatDate(post.published_at ?? post.created_at)}
           </span>
           <h1 className="text-5xl md:text-8xl font-black uppercase tracking-tighter leading-none">
-            {post.title}
+            {brandSafe(post.title)}
           </h1>
         </div>
 
@@ -134,13 +135,13 @@ export default async function BlogPostPage({
         <div className="max-w-4xl mx-auto">
           {post.excerpt && (
             <p className="text-2xl md:text-3xl font-medium leading-[1.4] tracking-tight mb-16 border-l-4 border-black pl-8">
-              {post.excerpt}
+              {brandSafe(post.excerpt)}
             </p>
           )}
           <div className="space-y-8">
             {paragraphs.map((paragraph: string, idx: number) => (
               <p key={idx} className="text-lg md:text-xl font-medium leading-[1.7] text-black/80">
-                {paragraph}
+                {brandSafe(paragraph)}
               </p>
             ))}
           </div>

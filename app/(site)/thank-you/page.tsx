@@ -53,6 +53,7 @@ export default function ThankYouPage() {
             <p className="text-sm font-bold uppercase tracking-[2px] text-black/60">
               If it is urgent, write directly to{" "}
               <a
+                translate="no"
                 href={`mailto:${SITE_CONFIG.emails.concierge}`}
                 className="text-black border-b border-black hover:opacity-50 transition-opacity"
               >

@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { ArrowUpRight } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { logQueryError } from "@/lib/query-log";
+import { brandSafe } from "@/app/components/Brand";
 
 export const revalidate = 3600;
 
@@ -89,9 +90,9 @@ export default async function ServicesPage() {
                 </div>
 
                 <div className="w-full md:w-1/2">
-                  <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tighter mb-8">{service.title}</h2>
+                  <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tighter mb-8">{brandSafe(service.title)}</h2>
                   <p className="text-2xl md:text-3xl font-medium tracking-tight leading-[1.4] mb-12">
-                    {service.description}
+                    {brandSafe(service.description ?? "")}
                   </p>
                   {/*
                     Was a <button> with no handler, rendered once per service,
@@ -106,7 +107,7 @@ export default async function ServicesPage() {
                     href={`/contact?subject=${encodeURIComponent(service.title)}`}
                     className="inline-flex items-center gap-4 text-[10px] font-bold uppercase tracking-[3px] border-b-2 border-black pb-2 hover:opacity-50 transition-opacity"
                   >
-                    Inquire about {service.title} <ArrowUpRight size={16} aria-hidden="true" />
+                    Inquire about {brandSafe(service.title)} <ArrowUpRight size={16} aria-hidden="true" />
                   </Link>
                 </div>
              </div>

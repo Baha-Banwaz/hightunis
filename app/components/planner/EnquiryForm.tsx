@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
 import { TRANSPORT_ADD_ONS, type TransferLine, type TransportAddOn } from "@/lib/planner/types";
 import { shortDate } from "./PlanView";
+import { brandSafe } from "@/app/components/Brand";
 
 const fieldClass =
   "w-full rounded-[14px] border border-transparent bg-[#f5f5f7] px-4 py-3 text-[16px] text-black placeholder:text-black/40 focus-visible:!rounded-[14px] focus:bg-white focus:border-black/15 aria-[invalid=true]:border-red-700";
@@ -168,7 +169,7 @@ export default function EnquiryForm({
             className="mt-0.5 w-5 h-5 shrink-0 accent-black cursor-pointer"
           />
           <span className="text-[13px] leading-[1.5] text-black/65">
-            {CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", "")} and I have read the{" "}
+            {brandSafe(CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", ""))} and I have read the{" "}
             <Link href="/privacy" target="_blank" className="border-b border-black text-black">
               Privacy Policy
             </Link>

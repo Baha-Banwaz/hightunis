@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { logQueryError } from "@/lib/query-log";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { Brand, brandSafe } from "@/app/components/Brand";
 
 export const revalidate = 3600;
 
@@ -75,7 +76,7 @@ export default async function AboutPage() {
                  But hidden behind the whitewashed walls of Sidi Bou Said, deep within the palm groves of Tozeur, and anchored in the marinas of Bizerte, lies an entirely different world. A world of uncompromising exclusivity.
                </p>
                <p>
-                 HighTunis is the digital bridge to this world. We curate residential estates, boutique hotels and bespoke luxury services across the nation, and we visit what we represent.
+                 <Brand /> is the digital bridge to this world. We curate residential estates, boutique hotels and bespoke luxury services across the nation, and we visit what we represent.
                </p>
              </div>
              
@@ -96,7 +97,7 @@ export default async function AboutPage() {
         {/* Team Section */}
         {team.length > 0 && (
           <div className="mt-32 pt-16 border-t-2 border-white">
-            <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter mb-16">The Architecture<br />of HighTunis.</h2>
+            <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter mb-16">The Architecture<br />of <Brand />.</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-16">
               {team.map((member: any) => (
                 <div key={member.id} className="flex flex-col">
@@ -109,7 +110,7 @@ export default async function AboutPage() {
                    </div>
                    <h3 className="text-2xl font-black uppercase tracking-tighter">{member.name}</h3>
                    <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-4 block mt-1">{member.role}</span>
-                   {member.bio && <p className="text-sm text-white/70 font-medium leading-[1.6]">{member.bio}</p>}
+                   {member.bio && <p className="text-sm text-white/70 font-medium leading-[1.6]">{brandSafe(member.bio)}</p>}
                 </div>
               ))}
             </div>
@@ -123,7 +124,7 @@ export default async function AboutPage() {
              <div className="grid grid-cols-1 md:grid-cols-2 gap-16">
                {testimonials.map((t: any) => (
                  <div key={t.id} className="bg-white/5 p-12 border border-white/10 hover:bg-white/10 transition-colors duration-500">
-                   <p className="text-xl md:text-2xl font-medium tracking-tight leading-[1.5] text-white/90 italic mb-10">"{t.quote}"</p>
+                   <p className="text-xl md:text-2xl font-medium tracking-tight leading-[1.5] text-white/90 italic mb-10">"{brandSafe(t.quote)}"</p>
                    <div className="flex items-center gap-4 border-t border-white/10 pt-6">
                      {t.photo_url && (
                         <div className="relative w-12 h-12 rounded-full overflow-hidden grayscale">
