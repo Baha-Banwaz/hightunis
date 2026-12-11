@@ -89,7 +89,33 @@ async function post(url: string, body: unknown, opts: PriceOptions): Promise<unk
   });
   // The body can echo the request; only the status is reported.
   if (!res.ok) throw new SupplierError(`LiteAPI answered ${res.status}`, res.status);
-  return res.json();
+  const json: unknown = await res.json();
+  const flag = obj(json)?.sandbox;
+  if (typeof flag === "boolean") lastSandboxFlag = flag;
+  return json;
+}
+
+// --- which LiteAPI key the site runs on ---------------------------------------
+
+/** LiteAPI's own `sandbox` flag from the last rates answer this instance got. */
+let lastSandboxFlag: boolean | null = null;
+
+export type LiteapiMode = {
+  /** From the key's prefix only (sand_ / prod_); the key itself is never read out. */
+  key: "sandbox" | "live" | "unknown" | "missing";
+  /** LiteAPI's `sandbox` field on the last answer, or null before any. */
+  lastResponseSandbox: boolean | null;
+};
+
+export function liteapiMode(apiKey: string | undefined): LiteapiMode {
+  const key = !apiKey
+    ? "missing"
+    : apiKey.startsWith("sand_")
+      ? "sandbox"
+      : apiKey.startsWith("prod_")
+        ? "live"
+        : "unknown";
+  return { key, lastResponseSandbox: lastSandboxFlag };
 }
 
 function baseBody(stay: Stay) {

@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminHotelPatchSchema } from "@/lib/validation";
+import { cardStay, liteapiMode, minRates, todayInTunis } from "@/lib/hotels/prices";
 
 // The admin's Hotels page: every synced hotel (shown, hidden, or no longer
 // in Nuitee's list), and the featured / hidden / order controls. Only those
@@ -25,6 +26,20 @@ function refreshPages() {
   revalidatePath("/sitemap.xml");
 }
 
+/**
+ * Which LiteAPI key the site runs on: from the key's prefix, and from
+ * LiteAPI's own `sandbox` flag. Before this instance has seen an answer, one
+ * price lookup (cached for the cards anyway) fills the flag.
+ */
+async function keyMode(rows: { liteapi_id?: string; in_feed?: boolean; hidden?: boolean }[]) {
+  const apiKey = process.env.LITEAPI_KEY;
+  const first = rows.find((r) => r.in_feed && !r.hidden)?.liteapi_id;
+  if (apiKey && first && liteapiMode(apiKey).lastResponseSandbox === null) {
+    await minRates([first], cardStay(todayInTunis()), { apiKey }).catch(() => null);
+  }
+  return liteapiMode(apiKey);
+}
+
 export async function GET() {
   if (!(await authorised())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { data, error } = await supabaseAdmin
@@ -43,6 +58,7 @@ export async function GET() {
   const lastSync = rows.reduce<string | null>((max, r) => (!max || r.updated_at > max ? r.updated_at : max), null);
   return NextResponse.json({
     lastSync,
+    liteapi: await keyMode((data ?? []) as { liteapi_id?: string; in_feed?: boolean; hidden?: boolean }[]),
     hotels: rows.map(({ photos, ...r }) => ({ ...r, photo: photos?.[0] ?? null })),
   });
 }

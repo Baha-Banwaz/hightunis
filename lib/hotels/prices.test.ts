@@ -125,3 +125,18 @@ test("hotelRates adds the white-label Book link with the stay filled in", async 
   await hotelRates("lp1", stay, { apiKey: "k", fetchImpl });
   assert.equal(calls.length, 1);
 });
+
+test("liteapiMode: from the key prefix, and from LiteAPI's sandbox flag", async () => {
+  const { liteapiMode } = await import("./prices.ts");
+  assert.equal(liteapiMode(undefined).key, "missing");
+  assert.equal(liteapiMode("sand_abc").key, "sandbox");
+  assert.equal(liteapiMode("prod_abc").key, "live");
+  assert.equal(liteapiMode("abc").key, "unknown");
+  const stay: Stay = { checkin: "2027-06-01", checkout: "2027-06-02", adults: 2, childrenAges: [] };
+  const { fetchImpl } = fakeFetch(() => ({ data: [{ hotelId: "s1", price: 50 }], sandbox: false }));
+  await minRates(["s1"], stay, { apiKey: "k", fetchImpl });
+  assert.equal(liteapiMode("prod_abc").lastResponseSandbox, false);
+  const sb = fakeFetch(() => ({ data: [], sandbox: true }));
+  await minRates(["s2"], stay, { apiKey: "k", fetchImpl: sb.fetchImpl });
+  assert.equal(liteapiMode("prod_abc").lastResponseSandbox, true);
+});
