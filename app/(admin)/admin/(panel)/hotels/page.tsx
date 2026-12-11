@@ -29,6 +29,11 @@ interface Hotel {
   hidden: boolean;
 }
 
+interface LiteapiMode {
+  key: "sandbox" | "live" | "unknown" | "missing";
+  lastResponseSandbox: boolean | null;
+}
+
 interface SyncResult {
   inFeed: number;
   added: string[];
@@ -42,10 +47,35 @@ function when(iso: string | null): string {
   return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
+/** Whether guests see live rates or LiteAPI's sandbox (test) rates. */
+function KeyMode({ mode }: { mode: LiteapiMode }) {
+  const sandbox = mode.key === "sandbox" || mode.lastResponseSandbox === true;
+  const live = !sandbox && (mode.key === "live" || mode.lastResponseSandbox === false);
+  const text =
+    mode.key === "missing"
+      ? "Prices are off: LITEAPI_KEY is not set on this deployment."
+      : sandbox
+        ? "Prices come from a SANDBOX LiteAPI key: guests see test rates and bookings aren't real. Set the live key (it starts with prod_) on Vercel for Production, then redeploy."
+        : live
+          ? "Prices: live LiteAPI key."
+          : "Prices: LiteAPI key type unknown (no answer from LiteAPI yet).";
+  return (
+    <p
+      role="status"
+      className={`text-xs font-bold mt-3 px-3 py-2 inline-block ${
+        live ? "bg-green-100 text-green-900" : "bg-amber-100 text-amber-900"
+      }`}
+    >
+      {text}
+    </p>
+  );
+}
+
 export default function AdminHotels() {
   const router = useRouter();
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [lastSync, setLastSync] = useState<string | null>(null);
+  const [liteapi, setLiteapi] = useState<LiteapiMode | null>(null);
   const [prices, setPrices] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -70,6 +100,7 @@ export default function AdminHotels() {
       setError("");
       setHotels(body.hotels);
       setLastSync(body.lastSync);
+      setLiteapi(body.liteapi ?? null);
       setLoading(false);
       if (!withPrices) return;
 
@@ -148,6 +179,7 @@ export default function AdminHotels() {
           <p className="text-sm text-black/40 font-semibold mt-1">
             {`${shownCount} on the site · ${featured.length} featured · last sync ${when(lastSync)}`}
           </p>
+          {liteapi && <KeyMode mode={liteapi} />}
           <p className="text-sm text-black/60 font-medium mt-3 max-w-2xl">
             The list comes from Nuitee every night: 4.5 and 5-star hotels in our destinations rated 8.5 or more by at
             least 50 guests. Featured hotels show on the homepage in this order; until any are featured, the
