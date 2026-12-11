@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import HoverGallery from "./HoverGallery";
 import { ArrowRight } from "lucide-react";
 
@@ -6,8 +7,11 @@ export interface ListingCardProps {
   slug: string;
   title: string;
   location: string;
-  price: string;
+  /** Text for our own estates; a live price element for hotels. */
+  price: ReactNode;
   imageUrl: string;
+  /** "9.2 · 1,956 reviews" for hotels. */
+  rating?: string | null;
   category: string;
   /** The property's other photographs, faded through on hover. */
   gallery?: string[] | null;
@@ -23,6 +27,7 @@ export default function ListingCard({
   imageUrl,
   category,
   gallery,
+  rating,
   priority = false,
 }: ListingCardProps) {
   // Primary first, then the gallery. Blanks and duplicates removed so the
@@ -51,6 +56,12 @@ export default function ListingCard({
         <h3 className="text-3xl font-black tracking-tighter uppercase text-black mb-2 group-hover:text-black/50 transition-colors">
           {title}
         </h3>
+        {rating && (
+          <span className="text-xs font-bold tracking-widest text-black/60">
+            <span className="sr-only">Guest rating </span>
+            {rating}
+          </span>
+        )}
         <div className="flex justify-between items-end border-b-2 border-black pb-4 mt-4">
           <div className="flex flex-col">
             <span className="text-xs font-bold uppercase tracking-widest text-black/60">{location}</span>

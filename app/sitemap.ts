@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { supabase } from "@/lib/supabase";
 import { SITE_URL } from "@/lib/site-config";
 import { logQueryError } from "@/lib/query-log";
+import { hotelSlugs } from "@/lib/hotels/queries";
 
 export const revalidate = 3600;
 
@@ -32,6 +33,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
+  const hotelRoutes: MetadataRoute.Sitemap = (await hotelSlugs()).map(({ slug }) => ({
+    url: `${SITE_URL}/listings/${slug}`,
+    changeFrequency: "weekly",
+    priority: 0.6,
+  }));
+
   const { data: posts, error: postsError } = await supabase
     .from("blog_posts")
     .select("slug, published_at, created_at")
@@ -46,5 +53,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticRoutes, ...listingRoutes, ...blogRoutes];
+  return [...staticRoutes, ...hotelRoutes, ...listingRoutes, ...blogRoutes];
 }

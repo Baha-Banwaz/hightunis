@@ -102,3 +102,41 @@ export function articleSchema(post: {
     },
   };
 }
+
+/**
+ * A hotel the site lists (from Nuitee's content). Only what Nuitee gives:
+ * name, address as one line, coordinates and the official star rating.
+ * Guest review scores are Nuitee's aggregate, not reviews collected here, so
+ * they are not claimed as aggregateRating.
+ */
+export function hotelSchema(hotel: {
+  name: string;
+  slug: string;
+  address: string | null;
+  city: string | null;
+  lat: number | string | null;
+  lng: number | string | null;
+  stars: number | string | null;
+  photos: string[] | null;
+}) {
+  const lat = Number(hotel.lat);
+  const lng = Number(hotel.lng);
+  const stars = Number(hotel.stars);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Hotel",
+    name: hotel.name,
+    url: `${SITE_URL}/listings/${hotel.slug}`,
+    image: (hotel.photos ?? []).slice(0, 3),
+    address: {
+      "@type": "PostalAddress",
+      ...(hotel.address ? { streetAddress: hotel.address } : {}),
+      ...(hotel.city ? { addressLocality: hotel.city } : {}),
+      addressCountry: "TN",
+    },
+    ...(hotel.lat !== null && hotel.lng !== null && Number.isFinite(lat) && Number.isFinite(lng)
+      ? { geo: { "@type": "GeoCoordinates", latitude: lat, longitude: lng } }
+      : {}),
+    ...(Number.isFinite(stars) && stars > 0 ? { starRating: { "@type": "Rating", ratingValue: stars } } : {}),
+  };
+}

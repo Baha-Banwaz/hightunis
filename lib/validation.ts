@@ -146,9 +146,28 @@ export const planEnquirySchema = z.object({
 
 export type PlanEnquiry = z.infer<typeof planEnquirySchema>;
 
+/** "Ask the concierge" on a Nuitee hotel's page. */
+export const hotelInquirySchema = z.object({
+  kind: z.literal("hotel"),
+  name: requiredText(120, "Name"),
+  email,
+  phone,
+  hotelId: z.uuid("Unknown hotel"),
+  checkIn: isoDate,
+  checkOut: isoDate,
+  adults: z.number().int().min(1).max(8),
+  childrenAges: z.array(z.number().int().min(0).max(17)).max(6).default([]),
+  message: text(2000).optional(),
+  consent: z.literal(true, {
+    error: "Please confirm you are happy for us to contact you about this enquiry",
+  }),
+  company: honeypot,
+});
+
 export const publicInquirySchema = z.discriminatedUnion("kind", [
   contactInquirySchema,
   bookingInquirySchema,
+  hotelInquirySchema,
 ]);
 
 export type PublicInquiry = z.infer<typeof publicInquirySchema>;
@@ -372,3 +391,14 @@ export function parseAdminPayload(
 
   return { ok: true, data };
 }
+
+// ---------------------------------------------------------------------------
+// Admin: the Hotels page
+// ---------------------------------------------------------------------------
+
+/** One toggle on a hotel, or the featured hotels' new order (ids, first first). */
+export const adminHotelPatchSchema = z.union([
+  z.object({ id: z.uuid(), featured: z.boolean() }).strict(),
+  z.object({ id: z.uuid(), hidden: z.boolean() }).strict(),
+  z.object({ order: z.array(z.uuid()).min(1).max(100) }).strict(),
+]);

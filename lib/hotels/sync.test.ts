@@ -1,0 +1,111 @@
+// syncHotels against a fake Nuitee (patched fetch) and an in-memory store.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { syncHotels, SyncAborted, type HotelStore, type HotelUpsert, type StoredHotel } from "./sync.ts";
+
+const DESTS = [
+  { slug: "tunis", name: "Tunis", lat: 36.85, lng: 10.25, radius_m: 25000, viator_destination_id: null },
+  { slug: "djerba", name: "Djerba", lat: 33.82, lng: 10.95, radius_m: 30000, viator_destination_id: null },
+];
+const hotel = (id: string, name: string, city: string) => ({ id, name, city, stars: 5, rating: 9, reviewCount: 500, thumbnail: `https://static.cupid.travel/hotels/thumbnail/${id}.jpg`, hotelDescription: `<p>${name} list text.</p>` });
+
+function fakeNuitee(lists: Record<string, unknown[]>, opts: { failList?: boolean; failDetails?: string[] } = {}) {
+  const calls: string[] = [];
+  const fetchImpl = (async (input: string | URL) => {
+    const url = new URL(String(input));
+    calls.push(url.pathname + url.search);
+    if (url.pathname.endsWith("/data/hotels")) {
+      if (opts.failList && url.searchParams.get("latitude") === "33.82") return new Response("{}", { status: 503 });
+      return Response.json({ data: lists[url.searchParams.get("latitude")!] ?? [] });
+    }
+    const id = url.searchParams.get("hotelId")!;
+    if (opts.failDetails?.includes(id)) return new Response("{}", { status: 500 });
+    return Response.json({
+      data: { hotelDescription: `<p>${id} details.</p>`, hotelImages: [{ url: `https://static.cupid.travel/hotels/${id}-a.jpg`, defaultImage: true }], hotelFacilities: ["Spa"] },
+    });
+  }) as unknown as typeof fetch;
+  return { fetchImpl, calls };
+}
+
+function memoryStore(rows: (StoredHotel & Partial<HotelUpsert> & { featured?: boolean })[] = [], estates: string[] = []) {
+  const db = new Map(rows.map((r) => [r.liteapi_id, { ...r }]));
+  const store: HotelStore = {
+    async existing() {
+      return [...db.values()].map(({ liteapi_id, slug, synced_at, photos, in_feed }) => ({ liteapi_id, slug, synced_at, photos: photos ?? null, in_feed }));
+    },
+    async estateSlugs() {
+      return estates;
+    },
+    async upsert(list) {
+      for (const r of list) db.set(r.liteapi_id, { ...(db.get(r.liteapi_id) ?? { synced_at: new Date(0).toISOString(), photos: [] }), ...r });
+    },
+    async markOutOfFeed(keep) {
+      const out: string[] = [];
+      for (const r of db.values()) if (r.in_feed && !keep.includes(r.liteapi_id)) { r.in_feed = false; out.push(r.name ?? r.liteapi_id); }
+      return out;
+    },
+  };
+  return { store, db };
+}
+
+const NOW = new Date("2027-03-01T02:00:00Z");
+
+test("a first sync adds every hotel with its details and a slug", async () => {
+  const { fetchImpl } = fakeNuitee({ "36.85": [hotel("lp1", "Four Seasons Hotel Tunis", "Gammarth")], "33.82": [hotel("lp2", "Hasdrubal Prestige", "Djerba")] });
+  const { store, db } = memoryStore([], ["four-seasons-hotel-tunis"]);
+  const r = await syncHotels(DESTS, store, { apiKey: "k", fetchImpl, now: NOW, retryDelayScale: 0 });
+  assert.deepEqual(r.added, ["Four Seasons Hotel Tunis", "Hasdrubal Prestige"]);
+  assert.equal(r.detailsFetched, 2);
+  const fs = db.get("lp1")!;
+  assert.equal(fs.slug, "four-seasons-hotel-tunis-gammarth", "an estate already has the plain slug");
+  assert.deepEqual(fs.photos, ["https://static.cupid.travel/hotels/lp1-a.jpg"]);
+  assert.deepEqual(fs.description, ["lp1 details."]);
+  assert.equal(fs.destination_slug, "tunis");
+  assert.equal(fs.synced_at, NOW.toISOString());
+});
+
+test("a later sync keeps slugs and the admin's choices, refreshes only stale details, and drops what no longer matches", async () => {
+  const recent = new Date(NOW.getTime() - 24 * 3600e3).toISOString();
+  const old = new Date(NOW.getTime() - 9 * 24 * 3600e3).toISOString();
+  const { fetchImpl, calls } = fakeNuitee({ "36.85": [hotel("lp1", "Four Seasons Hotel Tunis", "Gammarth"), hotel("lp3", "New Dar", "Tunis")], "33.82": [hotel("lp2", "Hasdrubal Prestige", "Djerba")] });
+  const { store, db } = memoryStore([
+    { liteapi_id: "lp1", slug: "custom-slug", synced_at: recent, photos: ["https://static.cupid.travel/x.jpg"], in_feed: true, featured: true, description: ["kept"] },
+    { liteapi_id: "lp2", slug: "hasdrubal", synced_at: old, photos: ["https://static.cupid.travel/y.jpg"], in_feed: true },
+    { liteapi_id: "lp9", slug: "gone", synced_at: recent, photos: [], in_feed: true, name: "Gone Hotel" },
+  ]);
+  const r = await syncHotels(DESTS, store, { apiKey: "k", fetchImpl, now: NOW, retryDelayScale: 0 });
+  assert.deepEqual(r.added, ["New Dar"]);
+  assert.deepEqual(r.dropped, ["Gone Hotel"]);
+  assert.equal(r.detailsFetched, 2, "the new hotel and the 9-day-old one");
+  assert.ok(!calls.some((c) => c.includes("hotelId=lp1")), "fresh details are not fetched again");
+  const fs = db.get("lp1")!;
+  assert.equal(fs.slug, "custom-slug");
+  assert.equal(fs.featured, true);
+  assert.deepEqual(fs.description, ["kept"], "not overwritten when details were not refreshed");
+  assert.equal(db.get("lp9")!.in_feed, false);
+});
+
+test("a destination that fails stops the sync before anything changes", async () => {
+  const { fetchImpl } = fakeNuitee({ "36.85": [hotel("lp1", "Four Seasons Hotel Tunis", "Gammarth")] }, { failList: true });
+  const { store, db } = memoryStore([{ liteapi_id: "lp2", slug: "hasdrubal", synced_at: NOW.toISOString(), photos: [], in_feed: true }]);
+  await assert.rejects(syncHotels(DESTS, store, { apiKey: "k", fetchImpl, now: NOW, retryDelayScale: 0 }), SyncAborted);
+  assert.equal(db.get("lp2")!.in_feed, true);
+  assert.equal(db.size, 1);
+});
+
+test("an empty answer from Nuitee changes nothing", async () => {
+  const { fetchImpl } = fakeNuitee({});
+  const { store } = memoryStore();
+  await assert.rejects(syncHotels(DESTS, store, { apiKey: "k", fetchImpl, now: NOW, retryDelayScale: 0 }), SyncAborted);
+});
+
+test("a new hotel whose details fail still gets the list's photo and text, and is retried next time", async () => {
+  const { fetchImpl } = fakeNuitee({ "36.85": [hotel("lp1", "Four Seasons Hotel Tunis", "Gammarth")], "33.82": [] }, { failDetails: ["lp1"] });
+  const { store, db } = memoryStore();
+  const r = await syncHotels(DESTS, store, { apiKey: "k", fetchImpl, now: NOW, retryDelayScale: 0 });
+  assert.deepEqual(r.detailsFailed, ["Four Seasons Hotel Tunis"]);
+  const fs = db.get("lp1")!;
+  assert.deepEqual(fs.photos, ["https://static.cupid.travel/hotels/thumbnail/lp1.jpg"]);
+  assert.deepEqual(fs.description, ["Four Seasons Hotel Tunis list text."]);
+  assert.equal(fs.synced_at, new Date(0).toISOString());
+});

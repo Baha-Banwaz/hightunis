@@ -4,6 +4,10 @@
     {
       "path": "/api/admin/cron/finish-stays",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/admin/cron/sync-hotels",
+      "schedule": "30 3 * * *"
     }
   ]
 }

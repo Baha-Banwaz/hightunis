@@ -15,6 +15,7 @@ interface Inquiry {
   type: string;
   message: string;
   property_id: string | null;
+  hotel_id?: string | null;
   status: string;
   phone?: string | null;
   check_in?: string | null;
@@ -371,6 +372,7 @@ function InquiriesView() {
                     {propertyName(inq.property_id) && (
                       <MetaChip>{propertyName(inq.property_id)}</MetaChip>
                     )}
+                    {inq.hotel_id && <MetaChip>Hotel</MetaChip>}
                     {/* Derived, not stored: correct even if the cron never runs. */}
                     {isOverdue(inq) && (
                       <MetaChip tone="warn" title="Checked out but still marked booked">

@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { SITE_CONFIG, SITE_URL } from "@/lib/site-config";
 import { logQueryError } from "@/lib/query-log";
+import { collectionItems } from "@/lib/hotels/queries";
 
 // llms.txt, served as a route rather than a static file so the property and
 // journal lists stay in step with the database, exactly like sitemap.ts.
@@ -16,6 +17,8 @@ export async function GET() {
     .order("order", { ascending: true });
   logQueryError("properties", propError);
 
+  const hotels = (await collectionItems()).flatMap((item) => (item.kind === "hotel" ? [item] : []));
+
   const { data: posts, error: postError } = await supabase
     .from("blog_posts")
     .select("title, slug, excerpt")
@@ -26,19 +29,26 @@ export async function GET() {
   const lines: string[] = [
     `# ${SITE_CONFIG.name}`,
     "",
-    `> ${SITE_CONFIG.description} ${SITE_CONFIG.name} curates luxury villas, boutique hotels, yachts and restaurants across Tunisia, and runs an agency division for hospitality brands. Based in ${SITE_CONFIG.headquarters.line1}, ${SITE_CONFIG.headquarters.line2}. Founded ${SITE_CONFIG.foundedYear}.`,
+    `> ${SITE_CONFIG.description} ${SITE_CONFIG.name} curates Tunisia's best-rated hotels and private estates, and runs an agency division for hospitality brands. Based in ${SITE_CONFIG.headquarters.line1}, ${SITE_CONFIG.headquarters.line2}. Founded ${SITE_CONFIG.foundedYear}.`,
     "",
     "Enquiries are sent through a form on the site and answered by a person.",
-    "No booking is confirmed on this website and no payment is taken here.",
+    "Hotel prices on the site are live. Hotels are booked on our booking partner's site (the Book now link); no payment is taken on this website.",
     "",
     "## Pages",
     `- [Home](${SITE_URL}/): the collection at a glance and the agency division.`,
-    `- [The Collection](${SITE_URL}/listings): every published property, filterable by category.`,
+    `- [The Collection](${SITE_URL}/listings): every hotel and estate, filterable by destination.`,
     `- [Agency](${SITE_URL}/services): digital curation, influencer placement and brand identity.`,
     `- [Journal](${SITE_URL}/blog): guides and notes on Tunisia's luxury scene.`,
     `- [About](${SITE_URL}/about): why the company exists, and who is behind it.`,
     `- [Inquire](${SITE_URL}/contact): concierge, partnership and press contacts.`,
   ];
+
+  if (hotels.length) {
+    lines.push("", "## Hotels");
+    for (const h of hotels) {
+      lines.push(`- [${h.title}](${SITE_URL}/listings/${h.slug}): ${h.badge.toLowerCase()} in ${h.location}.`);
+    }
+  }
 
   if (properties?.length) {
     lines.push("", "## Properties");
