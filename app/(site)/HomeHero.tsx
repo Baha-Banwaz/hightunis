@@ -58,7 +58,7 @@ export default function HomeHero() {
             className="absolute inset-0 z-10 w-full mix-blend-screen pointer-events-none"
           >
             <div className={HERO_STACK}>
-              <motion.h1 className={WORDMARK} style={{ color: wordmarkColor }}>
+              <motion.h1 translate="no" className={WORDMARK} style={{ color: wordmarkColor }}>
                 {/* Read as one word; the letters are separate only so they
                     can come in one after another on the first visit. */}
                 <span className="sr-only">HIGHTUNIS</span>

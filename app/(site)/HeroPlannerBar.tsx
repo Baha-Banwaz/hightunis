@@ -89,7 +89,7 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
   return (
     <div className={`${HERO_STACK} z-20 pointer-events-none`}>
       {/* Takes the wordmark's room, so the bar lands where HomeHero leaves space for it. */}
-      <div aria-hidden="true" className={`${WORDMARK} invisible`}>
+      <div aria-hidden="true" translate="no" className={`${WORDMARK} invisible`}>
         HIGHTUNIS
       </div>
 

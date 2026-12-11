@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, List, Section, Todo } from "@/app/components/LegalPage";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { Brand } from "@/app/components/Brand";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -23,7 +24,7 @@ export default function PrivacyPage() {
     >
       <Section heading="Who is responsible">
         <p>
-          {SITE_CONFIG.name} operates this website from {SITE_CONFIG.headquarters.line1}, {SITE_CONFIG.headquarters.line2}, and decides how the
+          <Brand /> operates this website from {SITE_CONFIG.headquarters.line1}, {SITE_CONFIG.headquarters.line2}, and decides how the
           information described below is used. In data protection law that makes us the
           controller.
         </p>
@@ -35,8 +36,8 @@ export default function PrivacyPage() {
         </Todo>
         <Todo>
           The email address that should receive privacy and data protection requests. The site
-          currently publishes {SITE_CONFIG.emails.hello}, {SITE_CONFIG.emails.concierge},{" "}
-          {SITE_CONFIG.emails.partners} and {SITE_CONFIG.emails.press}, and none of them is
+          currently publishes <span translate="no">{SITE_CONFIG.emails.hello}</span>, <span translate="no">{SITE_CONFIG.emails.concierge}</span>,{" "}
+          <span translate="no">{SITE_CONFIG.emails.partners}</span> and <span translate="no">{SITE_CONFIG.emails.press}</span>, and none of them is
           designated for this.
         </Todo>
       </Section>

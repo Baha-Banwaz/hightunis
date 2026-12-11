@@ -88,7 +88,7 @@ export default function PropertyGallery({ images, name }: { images: string[]; na
               draggable={false}
             />
             <div className="absolute bottom-4 left-4 bg-black text-white px-3 py-1.5 text-[9px] font-bold tracking-[2px]">
-              {String(i + 1).padStart(2, "0")} / {String(count).padStart(2, "0")}
+              {`${String(i + 1).padStart(2, "0")} / ${String(count).padStart(2, "0")}`}
             </div>
           </div>
         ))}
@@ -98,7 +98,7 @@ export default function PropertyGallery({ images, name }: { images: string[]; na
       {count > 1 && (
         <div className="flex items-center justify-between mt-6">
           <span className="text-[10px] font-bold uppercase tracking-[3px] text-black/60">
-            Drag or use the arrows — {String(index + 1).padStart(2, "0")} of {String(count).padStart(2, "0")}
+            {`Drag or use the arrows — ${String(index + 1).padStart(2, "0")} of ${String(count).padStart(2, "0")}`}
           </span>
           <div className="flex gap-3">
             <button

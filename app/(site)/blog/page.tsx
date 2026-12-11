@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { ArrowUpRight } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { logQueryError } from "@/lib/query-log";
+import { brandSafe } from "@/app/components/Brand";
 
 export const revalidate = 3600;
 
@@ -67,7 +68,7 @@ export default async function BlogPage() {
                       className="object-cover group-hover:scale-105 transition-transform duration-1000 ease-out"
                     />
                   ) : (
-                    <div className="absolute inset-0 flex items-center justify-center text-black/10 font-black text-6xl uppercase tracking-tighter">
+                    <div translate="no" className="absolute inset-0 flex items-center justify-center text-black/10 font-black text-6xl uppercase tracking-tighter">
                       HIGHTUNIS
                     </div>
                   )}
@@ -76,11 +77,11 @@ export default async function BlogPage() {
                   {formatDate(post.published_at ?? post.created_at)}
                 </span>
                 <h2 className="text-3xl md:text-4xl font-black tracking-tighter uppercase group-hover:text-black/50 transition-colors mb-4">
-                  {post.title}
+                  {brandSafe(post.title)}
                 </h2>
                 {post.excerpt && (
                   <p className="text-base font-medium text-black/60 leading-[1.6] mb-6">
-                    {post.excerpt}
+                    {brandSafe(post.excerpt)}
                   </p>
                 )}
                 <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[2px] border-b-2 border-black pb-1 self-start group-hover:opacity-50 transition-opacity">

@@ -10,6 +10,7 @@ import type { PlannerOrigin } from "./PlannerProvider";
 import { PLANNER_PROMPTS } from "./examples";
 import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
 import { useTypewriter } from "./useTypewriter";
+import { Brand, brandSafe } from "@/app/components/Brand";
 import type { TransportAddOn } from "@/lib/planner/types";
 
 /** A secondary button in the conversation: a grey capsule. */
@@ -383,7 +384,7 @@ export default function PlannerPanel({
         >
           <div aria-hidden="true" className="scroll-edge-top absolute inset-x-0 top-0 -bottom-5" />
           <h2 id={titleId} className="relative text-[17px] font-semibold tracking-[-0.022em]">
-            HighTunis concierge
+            <Brand /> concierge
           </h2>
           {/* One glass capsule holds the header's controls, as Apple groups toolbar items. */}
           <div className="relative h-11 rounded-full pointer-events-auto">
@@ -475,7 +476,7 @@ export default function PlannerPanel({
               </form>
             </div>
             <p className="relative mt-2 text-center text-[11px] text-black/45 leading-snug">
-              AI concierge. Prices are indicative until HighTunis confirms them.
+              AI concierge. Prices are indicative until <Brand /> confirms them.
             </p>
           </div>
         </div>
@@ -578,7 +579,10 @@ function Thinking({ writing }: { writing: boolean }) {
  * The reply as paragraphs, with lines that start with "- " shown as a list:
  * the model writes plain text, and sometimes a short list of stops.
  */
-function ReplyText({ text }: { text: string }) {
+function ReplyText({ text, done }: { text: string; done: boolean }) {
+  // Once the reply is complete, the name is kept untranslated. Not while it
+  // streams: each paragraph then stays one text node that grows in place.
+  const show = (s: string) => (done ? brandSafe(s) : s);
   const bullet = /^\s*[-•]\s+/;
   return (
     <div className="text-[17px] leading-[1.55] tracking-[-0.012em] text-black/90 flex flex-col gap-3">
@@ -600,13 +604,13 @@ function ReplyText({ text }: { text: string }) {
                 {g.lines.map((line, j) => (
                   <li key={j} className="flex gap-2.5">
                     <span aria-hidden="true" className="mt-[11px] w-1.5 h-1.5 rounded-full bg-[#1f4fd1] shrink-0" />
-                    <span>{line.replace(bullet, "")}</span>
+                    <span>{show(line.replace(bullet, ""))}</span>
                   </li>
                 ))}
               </ul>
             ) : (
               <p key={`${b}-${i}`} className="whitespace-pre-wrap">
-                {g.lines.join("\n")}
+                {show(g.lines.join("\n"))}
               </p>
             ),
           );
@@ -645,7 +649,7 @@ function ConciergeMessage({
           <Thinking writing={!!text} />
         )}
 
-        {text && <ReplyText text={text} />}
+        {text && <ReplyText text={text} done={done} />}
       </div>
 
       {plan && onRequest && (

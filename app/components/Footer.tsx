@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SITE_CONFIG } from "@/lib/site-config";
 import { wordmarkFont } from "@/app/fonts";
+import { Brand } from "@/app/components/Brand";
 
 const SOCIAL_LINKS = [
   { label: "Instagram", href: SITE_CONFIG.social.instagram },
@@ -19,7 +20,7 @@ export default function Footer() {
               {SITE_CONFIG.headquarters.line1}<br/>
               {SITE_CONFIG.headquarters.line2}
             </p>
-            <a href={`mailto:${SITE_CONFIG.emails.hello}`} className="text-sm font-bold uppercase tracking-widest border-b border-white pb-1 hover:text-white/50 transition-colors">
+            <a translate="no" href={`mailto:${SITE_CONFIG.emails.hello}`} className="text-sm font-bold uppercase tracking-widest border-b border-white pb-1 hover:text-white/50 transition-colors">
               {SITE_CONFIG.emails.hello}
             </a>
           </div>
@@ -65,7 +66,7 @@ export default function Footer() {
           {/* Decorative wordmark, deliberately not a heading: as an <h1> it gave
                 every page on the site a second one. aria-hidden because the
                 brand name is already announced by the navbar logo. */}
-            <div aria-hidden="true"
+            <div aria-hidden="true" translate="no"
             style={{ letterSpacing: "-0.05em" }}
             className={`${wordmarkFont.className} text-[11vw] md:text-[12vw] leading-none uppercase whitespace-nowrap text-white`}
           >
@@ -74,7 +75,7 @@ export default function Footer() {
         </div>
 
         <div className="flex flex-col md:flex-row justify-between items-center mt-12 text-[10px] font-bold uppercase tracking-[2px] text-white/50">
-          <p>&copy; {new Date().getFullYear()} {SITE_CONFIG.name}. All Rights Reserved.</p>
+          <p>&copy; {new Date().getFullYear()} <Brand />. All Rights Reserved.</p>
         </div>
       </div>
     </footer>

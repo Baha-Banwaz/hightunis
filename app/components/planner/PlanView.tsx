@@ -24,6 +24,7 @@ import {
   type TransportAddOn,
   type TransportAddOnKind,
 } from "@/lib/planner/types";
+import { Brand, brandSafe } from "@/app/components/Brand";
 
 /*
  * The plan is content, not controls, so none of it is glass (Liquid Glass is
@@ -97,7 +98,7 @@ function BookingTag({ bookedBy, url, name }: { bookedBy: string; url: string | n
   }
   return (
     <span className="inline-flex items-center gap-1 text-[13px] text-black/55">
-      <Check size={14} strokeWidth={2.25} aria-hidden="true" /> HighTunis arranges it
+      <Check size={14} strokeWidth={2.25} aria-hidden="true" /> <Brand /> arranges it
     </span>
   );
 }
@@ -306,7 +307,11 @@ function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
         `${s.nights} night${s.nights === 1 ? "" : "s"}`,
         s.board,
         s.refundable === true ? "Free cancellation" : s.refundable === false ? "Non-refundable" : null,
-        s.kind === "partner" ? "HighTunis partner" : null,
+        s.kind === "partner" ? (
+          <>
+            <Brand /> partner
+          </>
+        ) : null,
       ];
       side = (
         <>
@@ -467,13 +472,13 @@ function DayCard({
                 {day.location ? ` · ${day.location}` : ""}
               </span>
             </p>
-            <h4 className="mt-1.5 text-[24px] md:text-[28px] font-semibold tracking-[-0.025em] leading-[1.12]">{day.title}</h4>
+            <h4 className="mt-1.5 text-[24px] md:text-[28px] font-semibold tracking-[-0.025em] leading-[1.12]">{brandSafe(day.title)}</h4>
             {day.activities.length > 0 && (
               <ul className="mt-3 space-y-1.5 text-[15px] leading-relaxed text-black/70">
                 {day.activities.map((a) => (
                   <li key={a} className="flex gap-3">
                     <span aria-hidden="true" className="mt-[10px] w-[5px] h-[5px] rounded-full bg-[#1f4fd1] shrink-0" />
-                    {a}
+                    {brandSafe(a)}
                   </li>
                 ))}
               </ul>
@@ -514,7 +519,11 @@ function DayCard({
                     onToggle={() => onToggleAddOn?.({ kind, date: day.date })}
                     icon={ADD_ON[kind].icon}
                     label={ADD_ON[kind].text}
-                    detail="HighTunis quotes it with your plan"
+                    detail={
+                      <>
+                        <Brand /> quotes it with your plan
+                      </>
+                    }
                   />
                 ))}
               </ul>
@@ -576,7 +585,7 @@ export default function PlanView({
         <p className="text-[13px] font-semibold text-black/50">
           {shortDate(plan.checkin)} – {shortDate(plan.checkout)} · {travellers} guest{travellers === 1 ? "" : "s"}
         </p>
-        <p className="mt-2 max-w-[760px] text-[17px] md:text-[19px] leading-[1.45] tracking-[-0.012em] text-black/85">{plan.intro}</p>
+        <p className="mt-2 max-w-[760px] text-[17px] md:text-[19px] leading-[1.45] tracking-[-0.012em] text-black/85">{brandSafe(plan.intro)}</p>
       </div>
 
       <section aria-label="Day by day">
@@ -620,7 +629,7 @@ export default function PlanView({
             {plan.notes.map((n) => (
               <li key={n} className="flex gap-3">
                 <span aria-hidden="true" className="mt-[10px] w-[5px] h-[5px] rounded-full bg-black/30 shrink-0" />
-                {n}
+                {brandSafe(n)}
               </li>
             ))}
           </ul>
@@ -646,28 +655,34 @@ export default function PlanView({
               ))}
             {sortedAddOns.length > 0 && (
               <div className="flex justify-between gap-4 py-2.5 border-b border-black/[0.07]">
-                <dt className="text-black/70">Transport add-ons ({sortedAddOns.length})</dt>
+                <dt className="text-black/70">{`Transport add-ons (${sortedAddOns.length})`}</dt>
                 <dd className="font-medium">On request</dd>
               </div>
             )}
           </dl>
+          {/* Each sentence is its own span with one string: when the browser
+              translates the page, React then replaces the sentence whole
+              instead of inserting text beside nodes the translator swapped
+              out (which crashed the page on toggling an add-on). */}
           <p className="mt-3 text-[12px] text-black/50 leading-relaxed">
-            {pendingCount > 0 && (
-              <>
-                {pendingCount === 1 ? "The transfer marked price on request is" : "Transfers marked price on request are"} not in the total;
-                HighTunis quotes {pendingCount === 1 ? "it" : "them"} when confirming your plan.{" "}
-              </>
-            )}
-            {sortedAddOns.length > 0 && <>Transport add-ons are quoted by HighTunis too. </>}
-            {totals.payLocallyEur > 0 && <>Plus {eur(totals.payLocallyEur)} in local taxes paid at the hotels. </>}
-            {totals.partnerLinksEur > 0 && <>Items marked Book ({eur(totals.partnerLinksEur)}) are booked and paid directly with our partners. </>}
-            {totals.hightunisEur > 0 && (
-              <>
-                HighTunis arranges {totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability
-                and price with you before anything is booked.{" "}
-              </>
-            )}
-            Prices are indicative until confirmed.
+            {[
+              pendingCount > 0 &&
+                `${pendingCount === 1 ? "The transfer marked price on request is" : "Transfers marked price on request are"} not in the total; HighTunis quotes ${pendingCount === 1 ? "it" : "them"} when confirming your plan.`,
+              sortedAddOns.length > 0 && "Transport add-ons are quoted by HighTunis too.",
+              totals.payLocallyEur > 0 && `Plus ${eur(totals.payLocallyEur)} in local taxes paid at the hotels.`,
+              totals.partnerLinksEur > 0 && `Items marked Book (${eur(totals.partnerLinksEur)}) are booked and paid directly with our partners.`,
+              totals.hightunisEur > 0 &&
+                `HighTunis arranges ${totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability and price with you before anything is booked.`,
+              "Prices are indicative until confirmed.",
+            ]
+              .filter((s): s is string => Boolean(s))
+              .map((s) => (
+                // Keyed by the whole sentence: a changed sentence is replaced,
+                // not edited, so it stays right when the page is translated.
+                <span key={s}>
+                  {brandSafe(s)}{" "}
+                </span>
+              ))}
           </p>
         </div>
 

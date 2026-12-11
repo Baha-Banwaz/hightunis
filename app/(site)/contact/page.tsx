@@ -64,6 +64,7 @@ export default function ContactPage() {
                 <div key={label}>
                   <p className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">{label}</p>
                   <a
+                    translate="no"
                     href={`mailto:${email}`}
                     className="block text-[clamp(1.05rem,5.2vw,1.75rem)] lg:text-[clamp(1.5rem,2.5vw,2.5rem)] font-black uppercase tracking-tighter hover:opacity-50 transition-opacity"
                   >

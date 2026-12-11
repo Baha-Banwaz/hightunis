@@ -127,7 +127,7 @@ export default function DatePicker({
               <ChevronLeft size={14} />
             </button>
             <span className="text-[11px] font-black uppercase tracking-[2px]">
-              {MONTHS[month]} {year}
+              {`${MONTHS[month]} ${year}`}
             </span>
             <button
               type="button"

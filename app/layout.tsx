@@ -3,6 +3,7 @@ import { DM_Sans } from "next/font/google";
 import { SITE_URL, SITE_CONFIG } from "@/lib/site-config";
 import { OG_DEFAULTS, TWITTER_DEFAULTS } from "@/lib/og";
 import SiteAnalytics from "@/app/components/SiteAnalytics";
+import { DOM_GUARD_SCRIPT } from "@/app/components/domGuard";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -55,6 +56,10 @@ export default function RootLayout({
   return (
     // suppressHydrationWarning: the intro's inline script sets data-intro on <html> before React hydrates
     <html lang="en" className="scroll-smooth" suppressHydrationWarning>
+      <head>
+        {/* Before React: keeps a browser-translated page from crashing. See domGuard.ts. */}
+        <script dangerouslySetInnerHTML={{ __html: DOM_GUARD_SCRIPT }} />
+      </head>
       {/* suppressHydrationWarning: browser extensions inject attributes into <body> before React hydrates */}
       <body
         suppressHydrationWarning
