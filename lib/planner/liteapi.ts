@@ -142,7 +142,11 @@ function amountOf(v: unknown): number | null {
  * a custom domain). A template with {hotelId} {checkin} {checkout}
  * {occupancies} {adults} {children} placeholders is also accepted.
  */
-export function bookingUrlFor(template: string | undefined, hotelId: string, p: HotelSearchParams): string | null {
+export function bookingUrlFor(
+  template: string | undefined,
+  hotelId: string,
+  p: Pick<HotelSearchParams, "checkin" | "checkout" | "adults" | "childrenAges">,
+): string | null {
   if (!template) return null;
   const occupancies = Buffer.from(JSON.stringify(buildOccupancies(p.adults, p.childrenAges))).toString("base64");
   const values: Record<string, string> = {
