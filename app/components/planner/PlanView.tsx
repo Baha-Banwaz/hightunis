@@ -646,28 +646,30 @@ export default function PlanView({
               ))}
             {sortedAddOns.length > 0 && (
               <div className="flex justify-between gap-4 py-2.5 border-b border-black/[0.07]">
-                <dt className="text-black/70">Transport add-ons ({sortedAddOns.length})</dt>
+                <dt className="text-black/70">{`Transport add-ons (${sortedAddOns.length})`}</dt>
                 <dd className="font-medium">On request</dd>
               </div>
             )}
           </dl>
+          {/* Each sentence is its own span with one string: when the browser
+              translates the page, React then replaces the sentence whole
+              instead of inserting text beside nodes the translator swapped
+              out (which crashed the page on toggling an add-on). */}
           <p className="mt-3 text-[12px] text-black/50 leading-relaxed">
-            {pendingCount > 0 && (
-              <>
-                {pendingCount === 1 ? "The transfer marked price on request is" : "Transfers marked price on request are"} not in the total;
-                HighTunis quotes {pendingCount === 1 ? "it" : "them"} when confirming your plan.{" "}
-              </>
-            )}
-            {sortedAddOns.length > 0 && <>Transport add-ons are quoted by HighTunis too. </>}
-            {totals.payLocallyEur > 0 && <>Plus {eur(totals.payLocallyEur)} in local taxes paid at the hotels. </>}
-            {totals.partnerLinksEur > 0 && <>Items marked Book ({eur(totals.partnerLinksEur)}) are booked and paid directly with our partners. </>}
-            {totals.hightunisEur > 0 && (
-              <>
-                HighTunis arranges {totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability
-                and price with you before anything is booked.{" "}
-              </>
-            )}
-            Prices are indicative until confirmed.
+            {[
+              pendingCount > 0 &&
+                `${pendingCount === 1 ? "The transfer marked price on request is" : "Transfers marked price on request are"} not in the total; HighTunis quotes ${pendingCount === 1 ? "it" : "them"} when confirming your plan.`,
+              sortedAddOns.length > 0 && "Transport add-ons are quoted by HighTunis too.",
+              totals.payLocallyEur > 0 && `Plus ${eur(totals.payLocallyEur)} in local taxes paid at the hotels.`,
+              totals.partnerLinksEur > 0 && `Items marked Book (${eur(totals.partnerLinksEur)}) are booked and paid directly with our partners.`,
+              totals.hightunisEur > 0 &&
+                `HighTunis arranges ${totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability and price with you before anything is booked.`,
+              "Prices are indicative until confirmed.",
+            ]
+              .filter((s): s is string => Boolean(s))
+              .map((s) => (
+                <span key={s.slice(0, 24)}>{`${s} `}</span>
+              ))}
           </p>
         </div>
 
