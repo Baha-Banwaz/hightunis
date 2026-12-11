@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
+import { isNuiteePhoto } from "@/app/components/remoteImage";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 // Catalog rhythm: images take different frames like a printed lookbook
@@ -85,6 +86,7 @@ export default function PropertyGallery({ images, name }: { images: string[]; na
               sizes="(max-width: 768px) 90vw, 70vw"
               className="object-cover pointer-events-none"
               priority={i === 0}
+              unoptimized={isNuiteePhoto(src)}
               draggable={false}
             />
             <div className="absolute bottom-4 left-4 bg-black text-white px-3 py-1.5 text-[9px] font-bold tracking-[2px]">

@@ -22,19 +22,23 @@ import { useState, type ReactNode } from "react";
  */
 export default function ListingsFilter({
   categories,
+  order = [],
   children,
 }: {
   /** One entry per child, in the same order. */
   categories: string[];
+  /** Tabs to put first, in this order (the destinations, north to south). */
+  order?: string[];
   children: ReactNode[];
 }) {
   const [active, setActive] = useState("All");
 
-  const tabs = ["All", ...Array.from(new Set(categories.filter(Boolean)))];
+  const present = new Set(categories.filter(Boolean));
+  const tabs = ["All", ...order.filter((t) => present.has(t)), ...[...present].filter((t) => !order.includes(t))];
 
   return (
     <>
-      <div className="flex flex-wrap gap-4 mb-16" role="group" aria-label="Filter by category">
+      <div className="flex flex-wrap gap-4 mb-16" role="group" aria-label="Filter by destination">
         {tabs.map((cat) => (
           <button
             key={cat}
@@ -58,7 +62,7 @@ export default function ListingsFilter({
         heading; it is not shown because the tabs above already say what this
         is to someone who can see them.
       */}
-      <h2 className="sr-only">Properties</h2>
+      <h2 className="sr-only">Hotels and estates</h2>
 
       {/*
         Two columns was the old layout. Four from xl, stepping 1 / 2 / 3 / 4,

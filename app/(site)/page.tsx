@@ -1,8 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { supabase } from "@/lib/supabase";
-import { logQueryError } from "@/lib/query-log";
+import { homepageItems, ratingLine } from "@/lib/hotels/queries";
+import { LivePrice, LivePriceProvider } from "@/app/components/LivePrice";
 // Imported directly, not through next/dynamic. framer-motion is already in a
 // chunk of its own with this component, and on other routes that chunk is only
 // ever fetched as a low-priority prefetch of this route, well after their own
@@ -26,7 +26,7 @@ import { Faq } from "@/app/components/Faq";
 // openGraph must be repeated in full rather than partially overridden: Next
 // REPLACES the whole object when a segment defines one.
 export const metadata: Metadata = {
-  description: "HighTunis curates Tunisia's finest villas, boutique hotels, yachts and restaurants, from Sidi Bou Said to the Cap Bon coast. The concierge replies directly.",
+  description: "HighTunis curates Tunisia's best-rated hotels, from Tunis and Sidi Bou Said to Djerba and the Sahara, with live prices. The concierge replies directly.",
   alternates: { canonical: "/" },
   openGraph: { ...OG_DEFAULTS, url: "/" },
 };
@@ -34,18 +34,9 @@ export const metadata: Metadata = {
 export const revalidate = 3600;
 
 export default async function Home() {
-  const { data, error } = await supabase
-    .from("properties")
-    .select("id, name, slug, category, location, price, image_url, gallery")
-    .eq("published", true)
-    .eq("featured", true)
-    .order("order", { ascending: true })
-    .limit(9);
-
-  logQueryError("properties", error);
-
-  const properties = data ?? [];
-  const hiddenOnMobile = Math.max(properties.length - 3, 0);
+  const items = await homepageItems(9);
+  const hotelIds = items.flatMap((item) => (item.kind === "hotel" ? [item.liteapiId] : []));
+  const hiddenOnMobile = Math.max(items.length - 3, 0);
 
   return (
     <div className="bg-white min-h-screen">
@@ -57,7 +48,7 @@ export default async function Home() {
       <section className="bg-white py-32 px-6 lg:px-12 max-w-[1600px] mx-auto">
         <div className="flex items-center justify-between mb-16 border-b-2 border-black pb-8">
           <h2 className="text-[2.5rem] md:text-[clamp(2.75rem,4.4vw,4.75rem)] font-medium leading-[1.05] tracking-[-0.025em] text-black">
-            Curated<br/>estates
+            Curated<br/>stays
           </h2>
           <Link href="/listings" className="group relative flex items-center justify-center w-24 h-24 md:w-32 md:h-32 rounded-full border border-black hover:bg-black hover:text-white transition-all duration-500">
             <span className="text-[10px] md:text-xs font-bold uppercase tracking-widest">View All</span>
@@ -65,59 +56,64 @@ export default async function Home() {
           </Link>
         </div>
 
-        {/* Catalog Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-16">
-          {properties.length === 0 ? (
-            <div className="col-span-full h-[55vh] flex items-center justify-center">
-              <div className="text-xl font-bold uppercase tracking-widest opacity-50">No properties available</div>
-            </div>
-          ) : (
-            properties.map((property, idx) => {
-              const mobileHiddenClass = idx > 2 ? "hidden md:flex" : "flex";
+        {/* Catalog Grid. Hotel prices are fetched live once the page opens. */}
+        <LivePriceProvider hotelIds={hotelIds}>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-16">
+            {items.length === 0 ? (
+              <div className="col-span-full h-[55vh] flex items-center justify-center">
+                <div className="text-xl font-bold uppercase tracking-widest opacity-50">No stays available</div>
+              </div>
+            ) : (
+              items.map((item, idx) => {
+                const mobileHiddenClass = idx > 2 ? "hidden md:flex" : "flex";
+                const rating = item.kind === "hotel" ? ratingLine(item.rating, item.reviewCount) : null;
 
-              return (
-                <Link key={property.id} href={`/listings/${property.slug}`} className={`group ${mobileHiddenClass} flex-col cursor-pointer ${idx === 0 ? "lg:row-span-1" : ""}`}>
-                  <div className="relative mb-5">
-                    <HoverGallery
-                      images={Array.from(
-                        new Set(
-                          [property.image_url, ...(property.gallery ?? [])].filter(
-                            (src): src is string => Boolean(src)
-                          )
-                        )
+                return (
+                  <Link key={item.key} href={`/listings/${item.slug}`} className={`group ${mobileHiddenClass} flex-col cursor-pointer`}>
+                    <div className="relative mb-5">
+                      <HoverGallery
+                        images={item.images}
+                        alt={item.title}
+                        sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      />
+                      <div className="absolute top-4 left-4 bg-black text-white px-3 py-1.5 text-[9px] font-bold uppercase tracking-[2px]">
+                        {item.badge}
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <h3 className="text-xl md:text-2xl font-medium tracking-[-0.02em] text-black group-hover:text-black/50 transition-colors duration-300">{item.title}</h3>
+                      {rating && (
+                        <span className="text-[11px] font-bold tracking-[1px] text-black/60">
+                          <span className="sr-only">Guest rating </span>
+                          {rating}
+                        </span>
                       )}
-                      alt={property.name}
-                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    />
-                    <div className="absolute top-4 left-4 bg-black text-white px-3 py-1.5 text-[9px] font-bold uppercase tracking-[2px]">
-                      {property.category}
+                      <div className="flex justify-between items-center gap-4 mt-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">{item.location}</span>
+                        <span className="text-sm font-bold text-black tracking-tight shrink-0">
+                          {item.kind === "hotel" ? <LivePrice hotelId={item.liteapiId} /> : item.price}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <h3 className="text-xl md:text-2xl font-medium tracking-[-0.02em] text-black group-hover:text-black/50 transition-colors duration-300">{property.name}</h3>
-                    <div className="flex justify-between items-center mt-2">
-                      <span className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">{property.location}</span>
-                      <span className="text-sm font-bold text-black tracking-tight">{property.price}</span>
-                    </div>
-                  </div>
-                </Link>
-              )
-            })
-          )}
-        </div>
+                  </Link>
+                );
+              })
+            )}
+          </div>
+        </LivePriceProvider>
 
         {/* Mobile-only: Discover More CTA */}
         <div className="md:hidden flex flex-col items-center mt-16 pt-10 border-t border-black/10">
           {hiddenOnMobile > 0 && (
             <p className="text-xs font-bold uppercase tracking-[3px] text-black/60 mb-6">
-              {hiddenOnMobile} more exclusive {hiddenOnMobile === 1 ? "estate" : "estates"}
+              {`${hiddenOnMobile} more ${hiddenOnMobile === 1 ? "stay" : "stays"}`}
             </p>
           )}
           <Link
             href="/listings"
             className="group inline-flex items-center gap-3 bg-black text-white px-10 py-4 text-xs font-bold uppercase tracking-[3px] hover:bg-black/80 transition-colors duration-300"
           >
-            Discover All Estates
+            Discover All Stays
             <ArrowUpRight size={16} className="group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform duration-300" />
           </Link>
         </div>

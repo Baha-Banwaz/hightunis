@@ -18,15 +18,25 @@ const PricesContext = createContext<State | null>(null);
 
 export function LivePriceProvider({ hotelIds, children }: { hotelIds: string[]; children: ReactNode }) {
   const [state, setState] = useState<State>({ status: "loading" });
-  const key = [...new Set(hotelIds)].slice(0, 30).join(",");
+  const key = [...new Set(hotelIds)].join(",");
 
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    fetch(`/api/hotels/prices?ids=${encodeURIComponent(key)}`, { signal: controller.signal, cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then((json: { prices?: Record<string, number | null> }) =>
-        setState({ status: "ready", prices: json.prices ?? {} }),
+    // The route takes at most 30 hotels a request.
+    const ids = key.split(",");
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += 30) batches.push(ids.slice(i, i + 30));
+    Promise.all(
+      batches.map((batch) =>
+        fetch(`/api/hotels/prices?ids=${encodeURIComponent(batch.join(","))}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        }).then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status))))),
+      ),
+    )
+      .then((bodies: { prices?: Record<string, number | null> }[]) =>
+        setState({ status: "ready", prices: Object.assign({}, ...bodies.map((b) => b.prices ?? {})) }),
       )
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -44,6 +54,13 @@ const eur = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR",
 
 export function formatEur(amount: number): string {
   return eur.format(Math.round(amount));
+}
+
+const eurCents = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", minimumFractionDigits: 2 });
+
+/** To the cent, for small sums such as a city tax: €7.45, not €7. */
+export function formatEurCents(amount: number): string {
+  return eurCents.format(amount);
 }
 
 /** A card's price line: "From €240 / night", or "See dates" when none is known. */

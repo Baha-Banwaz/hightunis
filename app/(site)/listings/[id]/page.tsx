@@ -11,6 +11,8 @@ import { notFound } from "next/navigation";
 import BookingForm from "./BookingForm";
 import PropertyGallery from "./PropertyGallery";
 import { brandSafe } from "@/app/components/Brand";
+import { getHotel, hotelSlugs } from "@/lib/hotels/queries";
+import HotelDetail from "./HotelDetail";
 
 export const revalidate = 3600;
 
@@ -40,13 +42,19 @@ const getProperty = cache(async (slug: string) => {
   return data;
 });
 
+// Our own estates and the Nuitee hotels share /listings/{slug}; the hotel
+// sync never gives a hotel a slug an estate already uses.
 export async function generateStaticParams() {
-  const { data, error } = await supabase
-    .from("properties")
-    .select("slug")
-    .eq("published", true);
+  const [{ data, error }, hotels] = await Promise.all([
+    supabase.from("properties").select("slug").eq("published", true),
+    hotelSlugs(),
+  ]);
   logQueryError("properties", error);
-  return (data ?? []).map(({ slug }) => ({ id: slug }));
+  return [...hotels.map(({ slug }) => ({ id: slug })), ...(data ?? []).map(({ slug }) => ({ id: slug }))];
+}
+
+function clip(text: string, max = 160): string {
+  return text.length > max ? `${text.slice(0, max - 3).trimEnd()}…` : text;
 }
 
 export async function generateMetadata({
@@ -55,11 +63,27 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
+  const hotel = await getHotel(id);
+  if (hotel) {
+    const intro = (hotel.description ?? []).find((p) => !p.startsWith("## ")) ?? "";
+    const description = clip(intro || `${hotel.name}, ${hotel.city ?? "Tunisia"}. Live prices and booking with HighTunis.`);
+    const photo = hotel.photos?.[0];
+    return {
+      title: hotel.name,
+      description,
+      openGraph: {
+        ...OG_DEFAULTS,
+        title: `${hotel.name} | HighTunis`,
+        description,
+        images: photo ? [photo] : OG_DEFAULTS.images,
+      },
+    };
+  }
+
   const property = await getProperty(id);
   if (!property) return { title: "Not Found" };
 
-  const raw = property.description ?? "";
-  const description = raw.length > 160 ? `${raw.slice(0, 157).trimEnd()}…` : raw;
+  const description = clip(property.description ?? "");
 
   return {
     title: property.name,
@@ -82,6 +106,9 @@ export default async function ListingDetail({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const hotel = await getHotel(id);
+  if (hotel) return <HotelDetail hotel={hotel} />;
+
   const property = await getProperty(id);
 
   if (!property) {

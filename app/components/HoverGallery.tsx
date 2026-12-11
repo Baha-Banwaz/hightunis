@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
+import { isNuiteePhoto } from "./remoteImage";
 
 /**
  * The first change comes quickly, so the movement is noticed while the cursor
@@ -125,6 +126,7 @@ export default function HoverGallery({
               fill
               sizes={sizes}
               priority={i === 0 ? priority : false}
+              unoptimized={isNuiteePhoto(src)}
               className={`object-cover transition-opacity duration-500 ease-out motion-reduce:transition-none ${
                 i === index ? "opacity-100" : "opacity-0"
               }`}

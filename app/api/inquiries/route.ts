@@ -4,7 +4,8 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { formatZodError, publicInquirySchema } from "@/lib/validation";
 import { consentRecord } from "@/lib/consent";
 
-// Public write path for the contact form and the booking form.
+// Public write path for the contact form, the estate booking form and the
+// hotel pages' concierge request.
 //
 // The browser no longer talks to Supabase directly. Everything arrives here,
 // is validated with zod, and is written with the service role from a fixed
@@ -58,6 +59,51 @@ export async function POST(req: Request) {
       status: "new",
       // Recorded server-side from a shared constant, so the stored wording is
       // provably the wording that was displayed.
+      ...consentRecord(),
+    };
+  } else if (input.kind === "hotel") {
+    if (input.checkOut <= input.checkIn) {
+      return NextResponse.json({ error: "Check-out must be after check-in" }, { status: 400 });
+    }
+
+    // The hotel must be one the site shows.
+    const { data: hotel } = await supabaseAdmin
+      .from("hotels")
+      .select("id, name, liteapi_id")
+      .eq("id", input.hotelId)
+      .eq("in_feed", true)
+      .eq("hidden", false)
+      .maybeSingle();
+
+    if (!hotel) {
+      return NextResponse.json({ error: "Unknown hotel" }, { status: 400 });
+    }
+
+    const children = input.childrenAges.length;
+    const guests = `${input.adults} ${input.adults === 1 ? "adult" : "adults"}${
+      children ? `, ${children} ${children === 1 ? "child" : "children"} (ages ${input.childrenAges.join(", ")})` : ""
+    }`;
+    const details = [
+      `Hotel request for ${hotel.name} (Nuitee ${hotel.liteapi_id})`,
+      `Check-in: ${input.checkIn}`,
+      `Check-out: ${input.checkOut}`,
+      `Guests: ${guests}`,
+      `Phone: ${input.phone}`,
+      input.message ? `\n${input.message}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    row = {
+      name: input.name,
+      email: input.email,
+      type: `Hotel - ${hotel.name}`,
+      message: details,
+      phone: input.phone,
+      hotel_id: hotel.id,
+      check_in: input.checkIn,
+      check_out: input.checkOut,
+      status: "new",
       ...consentRecord(),
     };
   } else {
