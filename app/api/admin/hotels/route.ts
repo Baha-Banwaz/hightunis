@@ -1,0 +1,97 @@
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { NextResponse } from "next/server";
+import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { adminHotelPatchSchema } from "@/lib/validation";
+
+// The admin's Hotels page: every synced hotel (shown, hidden, or no longer
+// in Nuitee's list), and the featured / hidden / order controls. Only those
+// three columns are ever written here; the rest belongs to the sync.
+
+export const dynamic = "force-dynamic";
+
+const COLUMNS =
+  "id, liteapi_id, slug, name, city, destination_slug, stars, rating, review_count, photos, in_feed, featured, featured_order, hidden, updated_at";
+
+async function authorised() {
+  return verifySessionToken((await cookies()).get(ADMIN_COOKIE)?.value);
+}
+
+function refreshPages() {
+  revalidatePath("/");
+  revalidatePath("/listings");
+  revalidatePath("/listings/[id]", "page");
+  revalidatePath("/sitemap.xml");
+}
+
+export async function GET() {
+  if (!(await authorised())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { data, error } = await supabaseAdmin
+    .from("hotels")
+    .select(COLUMNS)
+    .order("featured", { ascending: false })
+    .order("featured_order", { ascending: true, nullsFirst: false })
+    .order("rating", { ascending: false, nullsFirst: false });
+  if (error) {
+    console.error("[admin/hotels] read failed:", error.message);
+    return NextResponse.json({ error: "Could not load the hotels. Has supabase-phase10-hotels.sql been run?" }, { status: 500 });
+  }
+  const rows = (data ?? []) as { updated_at: string; photos: string[] | null }[];
+  // The sync stamps updated_at on every hotel it touches, and admin edits
+  // don't, so the newest stamp is the last sync.
+  const lastSync = rows.reduce<string | null>((max, r) => (!max || r.updated_at > max ? r.updated_at : max), null);
+  return NextResponse.json({
+    lastSync,
+    hotels: rows.map(({ photos, ...r }) => ({ ...r, photo: photos?.[0] ?? null })),
+  });
+}
+
+export async function PATCH(req: Request) {
+  if (!(await authorised())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  }
+  const parsed = adminHotelPatchSchema.safeParse(raw);
+  if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  const input = parsed.data;
+
+  if ("order" in input) {
+    for (const [i, id] of input.order.entries()) {
+      const { error } = await supabaseAdmin.from("hotels").update({ featured_order: i + 1 }).eq("id", id).eq("featured", true);
+      if (error) {
+        console.error("[admin/hotels] reorder failed:", error.message);
+        return NextResponse.json({ error: "Could not save the order." }, { status: 500 });
+      }
+    }
+  } else if ("featured" in input) {
+    let featured_order: number | null = null;
+    if (input.featured) {
+      // New features go to the end of the homepage's list.
+      const { data } = await supabaseAdmin
+        .from("hotels")
+        .select("featured_order")
+        .eq("featured", true)
+        .order("featured_order", { ascending: false, nullsFirst: false })
+        .limit(1);
+      featured_order = ((data?.[0]?.featured_order as number | null) ?? 0) + 1;
+    }
+    const { error } = await supabaseAdmin.from("hotels").update({ featured: input.featured, featured_order }).eq("id", input.id);
+    if (error) {
+      console.error("[admin/hotels] feature failed:", error.message);
+      return NextResponse.json({ error: "Could not save." }, { status: 500 });
+    }
+  } else {
+    const { error } = await supabaseAdmin.from("hotels").update({ hidden: input.hidden }).eq("id", input.id);
+    if (error) {
+      console.error("[admin/hotels] hide failed:", error.message);
+      return NextResponse.json({ error: "Could not save." }, { status: 500 });
+    }
+  }
+
+  refreshPages();
+  return NextResponse.json({ ok: true });
+}

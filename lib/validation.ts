@@ -391,3 +391,14 @@ export function parseAdminPayload(
 
   return { ok: true, data };
 }
+
+// ---------------------------------------------------------------------------
+// Admin: the Hotels page
+// ---------------------------------------------------------------------------
+
+/** One toggle on a hotel, or the featured hotels' new order (ids, first first). */
+export const adminHotelPatchSchema = z.union([
+  z.object({ id: z.uuid(), featured: z.boolean() }).strict(),
+  z.object({ id: z.uuid(), hidden: z.boolean() }).strict(),
+  z.object({ order: z.array(z.uuid()).min(1).max(100) }).strict(),
+]);

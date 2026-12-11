@@ -1,0 +1,315 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, ExternalLink, RefreshCw, Star } from "lucide-react";
+import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
+
+const placeName = (slug: string) => DESTINATION_SEED.find((d) => d.slug === slug)?.name ?? slug;
+const oneDecimal = (v: number | string | null) => (v === null || v === "" || Number.isNaN(Number(v)) ? "–" : Number(v).toFixed(1));
+
+// The hotels from Nuitee. The list itself is automatic (the daily sync keeps
+// Tunisia's best-rated hotels); here the admin picks which are featured on
+// the homepage, in what order, and hides any they don't want on the site.
+
+interface Hotel {
+  id: string;
+  liteapi_id: string;
+  slug: string;
+  name: string;
+  city: string | null;
+  destination_slug: string;
+  stars: number | string | null;
+  rating: number | string | null;
+  review_count: number | null;
+  photo: string | null;
+  in_feed: boolean;
+  featured: boolean;
+  featured_order: number | null;
+  hidden: boolean;
+}
+
+interface SyncResult {
+  inFeed: number;
+  added: string[];
+  dropped: string[];
+  detailsFetched: number;
+  detailsFailed: string[];
+}
+
+function when(iso: string | null): string {
+  if (!iso) return "never";
+  return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+export default function AdminHotels() {
+  const router = useRouter();
+  const [hotels, setHotels] = useState<Hotel[]>([]);
+  const [lastSync, setLastSync] = useState<string | null>(null);
+  const [prices, setPrices] = useState<Record<string, number | null>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
+
+  /** The list; with `withPrices`, today's card prices too (slower: a supplier call). */
+  const load = useCallback(
+    async (withPrices: boolean) => {
+      const res = await fetch("/api/admin/hotels", { cache: "no-store" }).catch(() => null);
+      if (res?.status === 401) {
+        router.push("/admin/login");
+        return;
+      }
+      const body = await res?.json().catch(() => null);
+      if (!res?.ok) {
+        setError(body?.error ?? "Could not load the hotels.");
+        setLoading(false);
+        return;
+      }
+      setError("");
+      setHotels(body.hotels);
+      setLastSync(body.lastSync);
+      setLoading(false);
+      if (!withPrices) return;
+
+      // Today's card price for the shown hotels, as guests see it.
+      const shown = (body.hotels as Hotel[]).filter((h) => h.in_feed && !h.hidden).map((h) => h.liteapi_id);
+      const batches: string[][] = [];
+      for (let i = 0; i < shown.length; i += 30) batches.push(shown.slice(i, i + 30));
+      const all = await Promise.all(
+        batches.map((b) =>
+          fetch(`/api/hotels/prices?ids=${b.join(",")}`, { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : { prices: {} }))
+            .catch(() => ({ prices: {} })),
+        ),
+      );
+      setPrices(Object.assign({}, ...all.map((a: { prices?: Record<string, number | null> }) => a.prices ?? {})));
+    },
+    [router],
+  );
+
+  useEffect(() => {
+    // The fetch's state updates happen after it resolves, not during the effect.
+    void Promise.resolve().then(() => load(true));
+  }, [load]);
+
+  /** Shows the change at once, saves it, then re-reads the list (the server's word wins). */
+  const patch = async (key: string, body: object, optimistic: (list: Hotel[]) => Hotel[]) => {
+    setBusy(key);
+    setHotels(optimistic);
+    const res = await fetch("/api/admin/hotels", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const b = await res?.json().catch(() => null);
+      alert(b?.error ?? "Could not save. Please try again.");
+    }
+    await load(false);
+    setBusy(null);
+  };
+
+  const featured = hotels.filter((h) => h.featured);
+  const move = (id: string, dir: -1 | 1) => {
+    const order = featured.map((h) => h.id);
+    const i = order.indexOf(id);
+    const j = i + dir;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j]!, order[i]!];
+    void patch(`move:${id}`, { order }, (list) => {
+      const byId = new Map(list.map((h) => [h.id, h]));
+      return [...order.map((oid) => byId.get(oid)!), ...list.filter((h) => !h.featured)];
+    });
+  };
+
+  const sync = async () => {
+    setSyncing(true);
+    setSyncResult(null);
+    const res = await fetch("/api/admin/hotels/sync", { method: "POST" }).catch(() => null);
+    const body = await res?.json().catch(() => null);
+    setSyncing(false);
+    if (!res?.ok) {
+      alert(body?.error ?? "The sync failed. Please try again in a minute.");
+      return;
+    }
+    setSyncResult(body);
+    await load(true);
+  };
+
+  const shownCount = hotels.filter((h) => h.in_feed && !h.hidden).length;
+
+  return (
+    <div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
+        <div>
+          <h1 className="text-4xl font-black tracking-tighter uppercase text-black">Hotels</h1>
+          <p className="text-sm text-black/40 font-semibold mt-1">
+            {`${shownCount} on the site · ${featured.length} featured · last sync ${when(lastSync)}`}
+          </p>
+          <p className="text-sm text-black/60 font-medium mt-3 max-w-2xl">
+            The list comes from Nuitee every night: 4.5 and 5-star hotels in our destinations rated 8.5 or more by at
+            least 50 guests. Featured hotels show on the homepage in this order; until any are featured, the
+            best-rated ones do. Hidden hotels are taken off the site.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={sync}
+          disabled={syncing}
+          className="flex items-center justify-center gap-2 bg-black text-white px-6 py-3 text-xs font-bold uppercase tracking-[2px] hover:bg-black/80 transition-colors disabled:opacity-40 shrink-0"
+        >
+          <RefreshCw size={16} className={syncing ? "animate-spin" : ""} aria-hidden />
+          {syncing ? "Syncing, up to a minute" : "Sync now"}
+        </button>
+      </div>
+
+      {syncResult && (
+        <div role="status" className="bg-white border border-black/20 p-6 mb-8 text-sm">
+          <p className="font-bold uppercase tracking-widest text-xs mb-2">Sync finished</p>
+          <p>{`${syncResult.inFeed} hotels in the list. ${syncResult.detailsFetched} refreshed from Nuitee.`}</p>
+          {syncResult.added.length > 0 && <p>{`Added: ${syncResult.added.join(", ")}.`}</p>}
+          {syncResult.dropped.length > 0 && <p>{`No longer matching, taken off the site: ${syncResult.dropped.join(", ")}.`}</p>}
+          {syncResult.detailsFailed.length > 0 && (
+            <p className="text-red-700">{`Details not refreshed (retried next sync): ${syncResult.detailsFailed.join(", ")}.`}</p>
+          )}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-sm font-bold uppercase tracking-widest text-black/30 animate-pulse">Loading...</div>
+      ) : error ? (
+        <div className="bg-white border border-black/20 p-8 text-sm font-bold text-red-700">{error}</div>
+      ) : hotels.length === 0 ? (
+        <div className="bg-white border border-black/20 p-16 text-center text-sm text-black/40 font-bold uppercase tracking-widest">
+          No hotels yet. Press Sync now.
+        </div>
+      ) : (
+        <div className="bg-white border border-black/20 overflow-x-auto">
+          <table className="w-full text-left min-w-[860px]">
+            <thead>
+              <tr className="border-b border-black/20 text-[10px] font-bold uppercase tracking-[2px] text-black/40">
+                <th className="px-4 py-4">Hotel</th>
+                <th className="px-4 py-4">Rating</th>
+                <th className="px-4 py-4">From / night</th>
+                <th className="px-4 py-4">Status</th>
+                <th className="px-4 py-4 text-center">Featured</th>
+                <th className="px-4 py-4 text-center">Order</th>
+                <th className="px-4 py-4 text-center">Hidden</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hotels.map((h) => {
+                const fi = featured.findIndex((f) => f.id === h.id);
+                const onSite = h.in_feed && !h.hidden;
+                const price = prices[h.liteapi_id];
+                return (
+                  <tr key={h.id} className={`border-b border-black/5 ${onSite ? "" : "opacity-60"}`}>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-4">
+                        <div className="w-20 h-14 bg-black/5 shrink-0 overflow-hidden">
+                          {h.photo && (
+                            // eslint-disable-next-line @next/next/no-img-element -- a thumbnail from Nuitee's CDN, not worth proxying
+                            <img src={h.photo} alt="" loading="lazy" className="w-full h-full object-cover" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <a
+                            href={`/listings/${h.slug}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sm font-bold text-black hover:opacity-60 inline-flex items-center gap-1"
+                          >
+                            {h.name}
+                            <ExternalLink size={12} aria-hidden />
+                          </a>
+                          <p className="text-[11px] font-semibold text-black/50">
+                            {`${h.city ?? ""}${h.city ? " · " : ""}${placeName(h.destination_slug)}`}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-sm font-bold whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1">
+                        <Star size={12} aria-hidden className="fill-black" />
+                        {`${h.stars ?? "–"} · ${oneDecimal(h.rating)} (${h.review_count ?? 0})`}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-sm font-bold whitespace-nowrap">
+                      {!onSite ? "–" : price === undefined ? "…" : price === null ? "No rooms" : `€${Math.round(price)}`}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-[2px] px-2 py-1 whitespace-nowrap ${
+                          !h.in_feed ? "bg-amber-100 text-amber-900" : h.hidden ? "bg-black/10" : "bg-green-100 text-green-900"
+                        }`}
+                      >
+                        {!h.in_feed ? "No longer matches" : h.hidden ? "Hidden" : "On the site"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Feature ${h.name} on the homepage`}
+                        checked={h.featured}
+                        disabled={busy !== null || !h.in_feed}
+                        onChange={(e) => {
+                          const featured = e.target.checked;
+                          void patch(`f:${h.id}`, { id: h.id, featured }, (list) =>
+                            list.map((x) => (x.id === h.id ? { ...x, featured } : x)),
+                          );
+                        }}
+                        className="w-4 h-4 accent-black cursor-pointer"
+                      />
+                    </td>
+                    <td className="px-4 py-3">
+                      {fi >= 0 && (
+                        <div className="flex items-center justify-center gap-1">
+                          <span className="text-xs font-bold w-5 text-center">{String(fi + 1)}</span>
+                          <button
+                            type="button"
+                            aria-label={`Move ${h.name} up`}
+                            disabled={busy !== null || fi === 0}
+                            onClick={() => move(h.id, -1)}
+                            className="p-1 hover:bg-black/5 disabled:opacity-20"
+                          >
+                            <ArrowUp size={14} aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move ${h.name} down`}
+                            disabled={busy !== null || fi === featured.length - 1}
+                            onClick={() => move(h.id, 1)}
+                            className="p-1 hover:bg-black/5 disabled:opacity-20"
+                          >
+                            <ArrowDown size={14} aria-hidden />
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Hide ${h.name} from the site`}
+                        checked={h.hidden}
+                        disabled={busy !== null}
+                        onChange={(e) => {
+                          const hidden = e.target.checked;
+                          void patch(`h:${h.id}`, { id: h.id, hidden }, (list) =>
+                            list.map((x) => (x.id === h.id ? { ...x, hidden } : x)),
+                          );
+                        }}
+                        className="w-4 h-4 accent-black cursor-pointer"
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
