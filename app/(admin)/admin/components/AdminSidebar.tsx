@@ -21,7 +21,7 @@ import {
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/hotels", label: "Hotels", icon: Hotel },
+  { href: "/admin/hotels", label: "Stays", icon: Hotel },
   { href: "/admin/properties", label: "Properties", icon: Building2 },
   { href: "/admin/services", label: "Services", icon: Briefcase },
   { href: "/admin/blog", label: "Blog", icon: FileText },

@@ -6,14 +6,15 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminHotelPatchSchema } from "@/lib/validation";
 import { cardStay, liteapiMode, minRates, todayInTunis } from "@/lib/hotels/prices";
 
-// The admin's Hotels page: every synced hotel (shown, hidden, or no longer
-// in Nuitee's list), and the featured / hidden / order controls. Only those
-// three columns are ever written here; the rest belongs to the sync.
+// The admin's Hotels page: every synced stay (shown, hidden, or no longer
+// in Nuitee's list), and the featured / hidden / order / governorate
+// controls. Only those columns (governorate_override for the last) are ever
+// written here; the rest belongs to the sync.
 
 export const dynamic = "force-dynamic";
 
 const COLUMNS =
-  "id, liteapi_id, slug, name, city, destination_slug, stars, rating, review_count, photos, in_feed, featured, featured_order, hidden, updated_at";
+  "id, liteapi_id, slug, name, kind, city, governorate, governorate_auto, governorate_override, destination_slug, stars, rating, review_count, photos, in_feed, featured, featured_order, hidden, updated_at";
 
 async function authorised() {
   return verifySessionToken((await cookies()).get(ADMIN_COOKIE)?.value);
@@ -31,9 +32,9 @@ function refreshPages() {
  * LiteAPI's own `sandbox` flag. Before this instance has seen an answer, one
  * price lookup (cached for the cards anyway) fills the flag.
  */
-async function keyMode(rows: { liteapi_id?: string; in_feed?: boolean; hidden?: boolean }[]) {
+async function keyMode(rows: { liteapi_id?: string; in_feed?: boolean; hidden?: boolean; kind?: string }[]) {
   const apiKey = process.env.LITEAPI_KEY;
-  const first = rows.find((r) => r.in_feed && !r.hidden)?.liteapi_id;
+  const first = rows.find((r) => r.in_feed && !r.hidden && r.kind !== "home")?.liteapi_id;
   if (apiKey && first && liteapiMode(apiKey).lastResponseSandbox === null) {
     await minRates([first], cardStay(todayInTunis()), { apiKey }).catch(() => null);
   }
@@ -50,7 +51,10 @@ export async function GET() {
     .order("rating", { ascending: false, nullsFirst: false });
   if (error) {
     console.error("[admin/hotels] read failed:", error.message);
-    return NextResponse.json({ error: "Could not load the hotels. Has supabase-phase10-hotels.sql been run?" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Could not load the stays. Have supabase-phase10-hotels.sql and supabase-phase11-tunisia.sql been run?" },
+      { status: 500 },
+    );
   }
   const rows = (data ?? []) as { updated_at: string; photos: string[] | null }[];
   // The sync stamps updated_at on every hotel it touches, and admin edits
@@ -58,7 +62,7 @@ export async function GET() {
   const lastSync = rows.reduce<string | null>((max, r) => (!max || r.updated_at > max ? r.updated_at : max), null);
   return NextResponse.json({
     lastSync,
-    liteapi: await keyMode((data ?? []) as { liteapi_id?: string; in_feed?: boolean; hidden?: boolean }[]),
+    liteapi: await keyMode((data ?? []) as { liteapi_id?: string; in_feed?: boolean; hidden?: boolean; kind?: string }[]),
     hotels: rows.map(({ photos, ...r }) => ({ ...r, photo: photos?.[0] ?? null })),
   });
 }
@@ -98,6 +102,12 @@ export async function PATCH(req: Request) {
     const { error } = await supabaseAdmin.from("hotels").update({ featured: input.featured, featured_order }).eq("id", input.id);
     if (error) {
       console.error("[admin/hotels] feature failed:", error.message);
+      return NextResponse.json({ error: "Could not save." }, { status: 500 });
+    }
+  } else if ("governorate" in input) {
+    const { error } = await supabaseAdmin.from("hotels").update({ governorate_override: input.governorate }).eq("id", input.id);
+    if (error) {
+      console.error("[admin/hotels] governorate failed:", error.message);
       return NextResponse.json({ error: "Could not save." }, { status: 500 });
     }
   } else {

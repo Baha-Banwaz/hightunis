@@ -1,9 +1,9 @@
-// The Nuitee (LiteAPI) content calls: the hotel list for one destination,
-// and one hotel's details. Parsing is in content.ts.
+// The Nuitee (LiteAPI) content calls: the list of Tunisia's stays, and one
+// stay's details. Parsing and the choice of stays are in content.ts.
 
 import type { Destination } from "../planner/types.ts";
 import { SupplierError } from "../planner/liteapi.ts";
-import { FEED_FILTER, parseDetails, parseFeed, type FeedHotel, type HotelDetails } from "./content.ts";
+import { LIST_MIN_RATING, STAY_TYPES, parseDetails, parseStays, type FeedHotel, type HotelDetails } from "./content.ts";
 
 const BASE = "https://api.liteapi.travel/v3.0";
 
@@ -36,18 +36,32 @@ async function getJson(path: string, opts: ContentOptions): Promise<unknown> {
   }
 }
 
-/** The hotels the site shows in one destination. */
-export async function listFeedHotels(destination: Destination, opts: ContentOptions): Promise<FeedHotel[]> {
-  const params = new URLSearchParams({
-    latitude: String(destination.lat),
-    longitude: String(destination.lng),
-    radius: String(Math.max(1000, destination.radius_m)),
-    starRating: FEED_FILTER.starRating,
-    minRating: String(FEED_FILTER.minRating),
-    limit: "1000",
-    timeout: "10",
-  });
-  return parseFeed(await getJson(`/data/hotels?${params}`, opts), destination);
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 5;
+
+/**
+ * Every candidate stay in Tunisia: one countrywide list, filtered by Nuitee
+ * to our kinds of stay and the lowest rating any rule accepts (about 600
+ * entries, one page). Pages through `total` in case it ever grows.
+ */
+export async function listCountryStays(destinations: readonly Destination[], opts: ContentOptions): Promise<FeedHotel[]> {
+  const entries: unknown[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const params = new URLSearchParams({
+      countryCode: "TN",
+      hotelTypeIds: Object.values(STAY_TYPES).flat().join(","),
+      minRating: String(LIST_MIN_RATING),
+      limit: String(PAGE_SIZE),
+      offset: String(page * PAGE_SIZE),
+      timeout: "20",
+    });
+    const json = (await getJson(`/data/hotels?${params}`, { ...opts, timeoutMs: opts.timeoutMs ?? 25000 })) as { data?: unknown; total?: unknown };
+    const data = Array.isArray(json?.data) ? json.data : [];
+    entries.push(...data);
+    const total = typeof json?.total === "number" ? json.total : 0;
+    if (data.length < PAGE_SIZE || entries.length >= total) break;
+  }
+  return parseStays(entries, destinations);
 }
 
 /** One hotel's description, photos and facilities. */

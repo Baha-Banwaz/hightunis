@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_SCHEMAS, parseAdminPayload } from "./validation.ts";
+import { ADMIN_SCHEMAS, adminHotelPatchSchema, parseAdminPayload } from "./validation.ts";
 
 // Run with: npm test   (node:test is built in - no test dependency)
 //
@@ -199,4 +199,13 @@ test("coordinates are untouched when the client does not send them", () => {
   assert.ok(r.ok);
   assert.equal("latitude" in r.data, false);
   assert.equal("longitude" in r.data, false);
+});
+
+test("a stay's governorate can be set to one of the 24, or back to the sync's", () => {
+  const id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+  assert.ok(adminHotelPatchSchema.safeParse({ id, governorate: "nabeul" }).success);
+  assert.ok(adminHotelPatchSchema.safeParse({ id, governorate: null }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ id, governorate: "Nabeul" }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ id, governorate: "paris" }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ id, governorate: "nabeul", hidden: true }).success, "one change at a time");
 });

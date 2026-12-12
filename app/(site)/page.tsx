@@ -26,7 +26,7 @@ import { Faq } from "@/app/components/Faq";
 // openGraph must be repeated in full rather than partially overridden: Next
 // REPLACES the whole object when a segment defines one.
 export const metadata: Metadata = {
-  description: "HighTunis curates Tunisia's best-rated hotels, from Tunis and Sidi Bou Said to Djerba and the Sahara, with live prices. The concierge replies directly.",
+  description: "HighTunis curates Tunisia's best-rated hotels, dars and private villas, from Tabarka and Tunis to Djerba and the Sahara, with live prices. The concierge replies directly.",
   alternates: { canonical: "/" },
   openGraph: { ...OG_DEFAULTS, url: "/" },
 };
@@ -35,7 +35,6 @@ export const revalidate = 3600;
 
 export default async function Home() {
   const items = await homepageItems(9);
-  const hotelIds = items.flatMap((item) => (item.kind === "hotel" ? [item.liteapiId] : []));
   const hiddenOnMobile = Math.max(items.length - 3, 0);
 
   return (
@@ -57,7 +56,7 @@ export default async function Home() {
         </div>
 
         {/* Catalog Grid. Hotel prices are fetched live once the page opens. */}
-        <LivePriceProvider hotelIds={hotelIds}>
+        <LivePriceProvider>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-16">
             {items.length === 0 ? (
               <div className="col-span-full h-[55vh] flex items-center justify-center">
@@ -91,7 +90,11 @@ export default async function Home() {
                       <div className="flex justify-between items-center gap-4 mt-2">
                         <span className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">{item.location}</span>
                         <span className="text-sm font-bold text-black tracking-tight shrink-0">
-                          {item.kind === "hotel" ? <LivePrice hotelId={item.liteapiId} /> : item.price}
+                          {item.kind === "estate"
+                            ? item.price
+                            : item.onRequest
+                              ? "Price on request"
+                              : <LivePrice hotelId={item.liteapiId} />}
                         </span>
                       </div>
                     </div>

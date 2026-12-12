@@ -3,8 +3,9 @@ import { Breadcrumbs } from "@/app/components/Breadcrumbs";
 import { JsonLd, breadcrumbSchema } from "@/lib/structured-data";
 import ListingCard from "@/app/components/ListingCard";
 import { LivePrice, LivePriceProvider } from "@/app/components/LivePrice";
-import { collectionItems, ratingLine } from "@/lib/hotels/queries";
-import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
+import { KIND_LABELS, collectionItems, ratingLine } from "@/lib/hotels/queries";
+import { GOVERNORATES } from "@/lib/hotels/governorates";
+import type { StayKind } from "@/lib/hotels/content";
 import ListingsFilter from "./ListingsFilter";
 
 export const revalidate = 3600;
@@ -12,18 +13,25 @@ export const revalidate = 3600;
 export const metadata: Metadata = {
   title: "The Collection",
   description:
-    
-    "Tunisia's best-rated hotels, from Tunis and Sidi Bou Said to Djerba, Hammamet and the Sahara, with live prices and a concierge on hand.",
+    "Tunisia's best-rated hotels, dars and private villas in every region, from Tabarka and Tunis to Djerba, Tozeur and the Sahara, with live prices and a concierge on hand.",
 };
 
-// North to south, as a guest reads the map.
-const TAB_ORDER = [...DESTINATION_SEED].sort((a, b) => b.lat - a.lat).map((d) => d.name);
+const KIND_ORDER: StayKind[] = ["hotel", "dar", "home"];
 
 const TRAIL = [{ name: "Home", href: "/" }, { name: "The Collection", href: "/listings" }];
 
 export default async function ListingsPage() {
   const items = await collectionItems();
-  const hotelIds = items.flatMap((item) => (item.kind === "hotel" ? [item.liteapiId] : []));
+  // Only regions and kinds that have something: the governorates north to
+  // south, as a guest reads the map.
+  const regionOptions = GOVERNORATES.filter((g) => items.some((item) => item.region === g.slug)).map((g) => ({
+    value: g.slug,
+    label: g.name,
+  }));
+  const typeOptions = KIND_ORDER.filter((k) => items.some((item) => item.type === k)).map((k) => ({
+    value: k,
+    label: KIND_LABELS[k],
+  }));
 
   return (
     <div className="bg-white min-h-screen pt-32 pb-24">
@@ -39,15 +47,26 @@ export default async function ListingsPage() {
           whole grid is in the initial HTML and the images start loading
           before any JavaScript runs.
         */}
-        <LivePriceProvider hotelIds={hotelIds}>
-          <ListingsFilter categories={items.map((item) => item.tab)} order={TAB_ORDER}>
+        <LivePriceProvider>
+          <ListingsFilter
+            regions={items.map((item) => item.region)}
+            types={items.map((item) => item.type)}
+            regionOptions={regionOptions}
+            typeOptions={typeOptions}
+          >
             {items.map((item, i) => (
               <ListingCard
                 key={item.key}
                 slug={item.slug}
                 title={item.title}
                 location={item.location}
-                price={item.kind === "hotel" ? <LivePrice hotelId={item.liteapiId} /> : item.price}
+                price={
+                  item.kind === "estate"
+                    ? item.price
+                    : item.onRequest
+                      ? "Price on request"
+                      : <LivePrice hotelId={item.liteapiId} />
+                }
                 rating={item.kind === "hotel" ? ratingLine(item.rating, item.reviewCount) : null}
                 imageUrl={item.images[0] ?? ""}
                 category={item.badge}

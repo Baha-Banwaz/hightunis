@@ -62,12 +62,18 @@ export default function HotelBooking({
   hotelId,
   liteapiId,
   hotelName,
+  onRequest = false,
 }: {
   /** Our hotels.id, for a concierge request. */
   hotelId: string;
   /** Nuitee's id, for prices and the Book link. */
   liteapiId: string;
   hotelName: string;
+  /**
+   * A villa or private home: Nuitee lists it but can't book it, so there is
+   * no live price or Book button, and the concierge request is the panel.
+   */
+  onRequest?: boolean;
 }) {
   const router = useRouter();
 
@@ -88,10 +94,11 @@ export default function HotelBooking({
 
   const ready = Boolean(checkIn && checkOut && checkOut > checkIn);
   const stayKey = ready ? `${toISODate(checkIn!)}|${toISODate(checkOut!)}|${adults}|${childrenAges.join(",")}` : "";
-  const search: Search = !stayKey ? { status: "idle" } : result?.key === stayKey ? result.search : { status: "loading" };
+  const search: Search =
+    !stayKey || onRequest ? { status: "idle" } : result?.key === stayKey ? result.search : { status: "loading" };
 
   useEffect(() => {
-    if (!stayKey) return;
+    if (!stayKey || onRequest) return;
     const [checkin, checkout, a, kids] = stayKey.split("|");
     const controller = new AbortController();
     const done = (s: Search) => setResult({ key: stayKey, search: s });
@@ -123,7 +130,7 @@ export default function HotelBooking({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [stayKey, liteapiId]);
+  }, [stayKey, liteapiId, onRequest]);
 
   const offers = search.status === "done" ? search.rates.offers : [];
   const best = offers[0] ?? null;
@@ -133,6 +140,9 @@ export default function HotelBooking({
 
   // --- the concierge request ---------------------------------------------
   const [askOpen, setAskOpen] = useState(false);
+  // On request, the form is the panel: shown from the start, never focused
+  // on its own (that would scroll the page on arrival).
+  const formShown = onRequest || askOpen;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -297,6 +307,15 @@ export default function HotelBooking({
         )}
       </div>
 
+      {onRequest ? (
+        <div className="border-t-2 border-black pt-6 flex flex-col gap-3">
+          <span className="text-3xl font-black tracking-tighter">Price on request</span>
+          <p className="text-xs font-medium leading-[1.7] text-black/70">
+            {brandSafe("Private residences are booked through our concierge. Send your dates and HighTunis confirms availability and the rate by email.")}
+          </p>
+        </div>
+      ) : (
+      <>
       {/* The live price. aria-live, so a screen reader hears it change. */}
       <div aria-live="polite" className="border-t-2 border-black pt-6 mb-6 min-h-[8.5rem]">
         {search.status === "loading" && (
@@ -376,12 +395,16 @@ export default function HotelBooking({
       >
         {askOpen ? "Close the request" : "Ask the concierge"}
       </button>
+      </>
+      )}
 
-      {askOpen && (
+      {formShown && (
         <form id="hotel-concierge" onSubmit={submit} noValidate aria-label={`Ask the concierge about ${hotelName}`} className="flex flex-col mt-8">
-          <p className="text-xs font-medium leading-[1.7] text-black/70 mb-6">
-            {brandSafe("We'll check the best rate for your dates and arrange the stay, with transfers if you need them. HighTunis replies directly.")}
-          </p>
+          {!onRequest && (
+            <p className="text-xs font-medium leading-[1.7] text-black/70 mb-6">
+              {brandSafe("We'll check the best rate for your dates and arrange the stay, with transfers if you need them. HighTunis replies directly.")}
+            </p>
+          )}
           <div className="flex flex-col space-y-6 mb-8">
             <div className="flex flex-col border-b border-black pb-4">
               <label htmlFor="hotel-name" className={labelClass}>Full Name</label>

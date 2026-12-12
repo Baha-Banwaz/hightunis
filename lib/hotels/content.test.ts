@@ -5,13 +5,14 @@ import {
   descriptionParagraphs,
   facilityHighlights,
   isShowablePhoto,
-  mergeFeeds,
   parseDetails,
-  parseFeed,
+  parseStays,
+  selectFeed,
   slugify,
+  type FeedHotel,
 } from "./content.ts";
 
-const DEST = { slug: "tunis-sidi-bou-said" };
+const DESTS = [{ slug: "tunis-sidi-bou-said", lat: 36.85, lng: 10.25, radius_m: 25000 }];
 
 // Shapes as /data/hotels returns them (numbers sometimes as strings).
 const listed = (over: Record<string, unknown>) => ({
@@ -28,59 +29,112 @@ const listed = (over: Record<string, unknown>) => ({
   main_photo: "https://www.fourseasons.com/alt/img.jpg",
   thumbnail: "https://static.cupid.travel/hotels/thumbnail/1.jpg",
   hotelDescription: "<p>Sea views.</p>",
+  hotelTypeId: 204,
   deletedAt: null,
   ...over,
 });
 
-test("parseFeed keeps rated, reviewed, live hotels and reads every field", () => {
-  const feed = parseFeed(
-    {
-      data: [
-        listed({}),
-        listed({ id: "lp2", name: "Few Reviews", reviewCount: 12 }),
-        listed({ id: "lp3", name: "Deleted", deletedAt: "2026-01-01" }),
-        listed({ id: "lp4", name: "Low Rated", rating: 7.9 }),
-        listed({ id: "lp5", name: "Unrated", rating: 0 }),
-        listed({ id: "lp6", name: "String Numbers", rating: "9.2", reviewCount: "1956", stars: "4.5", chain: "Not Available" }),
-      ],
-    },
-    DEST,
+test("parseStays reads every field and places each stay", () => {
+  const stays = parseStays(
+    [
+      listed({}),
+      listed({ id: "lp6", name: "String Numbers", rating: "9.2", reviewCount: "1956", stars: "4.5", chain: "Not Available", hotelTypeId: "216", city: "Tozeur", latitude: 33.9, longitude: 8.1 }),
+    ],
+    DESTS,
   );
-  assert.deepEqual(feed.map((h) => h.liteapiId), ["lp1", "lp6"]);
-  const fs = feed[0]!;
+  assert.deepEqual(stays.map((h) => h.liteapiId), ["lp1", "lp6"]);
+  const fs = stays[0]!;
+  assert.equal(fs.kind, "hotel");
+  assert.equal(fs.governorate, "tunis");
   assert.equal(fs.destinationSlug, "tunis-sidi-bou-said");
   assert.equal(fs.stars, 5);
   assert.equal(fs.photo, "https://static.cupid.travel/hotels/thumbnail/1.jpg", "the hotel's own site is not used");
-  assert.deepEqual([feed[1]!.rating, feed[1]!.reviewCount, feed[1]!.stars, feed[1]!.chain], [9.2, 1956, 4.5, null]);
+  const dar = stays[1]!;
+  assert.deepEqual([dar.kind, dar.governorate, dar.destinationSlug], ["dar", "tozeur", null], "outside every planner destination");
+  assert.deepEqual([dar.rating, dar.reviewCount, dar.stars, dar.chain], [9.2, 1956, 4.5, null]);
 });
 
-test("parseFeed drops a hotel listed twice (same name, under 1 km), keeping the one with more reviews", () => {
-  const feed = parseFeed(
-    {
-      data: [
-        listed({ id: "a", name: "Iberostar Selection Eolia Djerba", city: "Djerba Midun", latitude: 33.840555, longitude: 10.999581, reviewCount: 59 }),
-        listed({ id: "b", name: "Iberostar Selection Eolia  Djerba", city: "Midoun", latitude: 33.840651, longitude: 10.999277, reviewCount: 561 }),
-        listed({ id: "c", name: "The Residence", city: "Tunis", latitude: 36.88, longitude: 10.33 }),
-        listed({ id: "d", name: "The Residence", city: "Douz", latitude: 33.45, longitude: 9.02 }),
-      ],
-    },
-    DEST,
+test("parseStays drops deleted stays, other kinds, stays without a photo we may show or a place in Tunisia", () => {
+  const stays = parseStays(
+    [
+      listed({ id: "ok" }),
+      listed({ id: "deleted", deletedAt: "2026-01-01" }),
+      listed({ id: "apartment", hotelTypeId: 201 }),
+      listed({ id: "no-type", hotelTypeId: null }),
+      listed({ id: "no-photo", thumbnail: null }),
+      listed({ id: "paris", latitude: 48.85, longitude: 2.35 }),
+      listed({ id: "no-coords", latitude: null, longitude: null }),
+    ],
+    DESTS,
   );
-  assert.deepEqual(feed.map((h) => h.liteapiId), ["b", "c", "d"], "same-named hotels far apart are both kept");
+  assert.deepEqual(stays.map((h) => h.liteapiId), ["ok"]);
 });
 
-test("parseFeed survives junk", () => {
-  assert.deepEqual(parseFeed(null, DEST), []);
-  assert.deepEqual(parseFeed({ data: "x" }, DEST), []);
-  assert.deepEqual(parseFeed({ data: [null, 3, { id: "x" }] }, DEST), []);
+test("parseStays survives junk", () => {
+  assert.deepEqual(parseStays(null), []);
+  assert.deepEqual(parseStays("x"), []);
+  assert.deepEqual(parseStays([null, 3, { id: "x" }]), []);
 });
 
-test("mergeFeeds counts a hotel in two radii once, under the first destination", () => {
-  const a = parseFeed({ data: [listed({})] }, { slug: "tunis" });
-  const b = parseFeed({ data: [listed({})] }, { slug: "hammamet" });
-  const merged = mergeFeeds([a, b]);
-  assert.equal(merged.length, 1);
-  assert.equal(merged[0]!.destinationSlug, "tunis");
+const stay = (over: Partial<FeedHotel>): FeedHotel => ({
+  liteapiId: "x",
+  name: "X",
+  kind: "hotel",
+  city: null,
+  governorate: "tunis",
+  destinationSlug: null,
+  stars: 5,
+  rating: 9,
+  reviewCount: 500,
+  address: null,
+  lat: 36.9,
+  lng: 10.3,
+  chain: null,
+  photo: "https://static.cupid.travel/x.jpg",
+  descriptionHtml: null,
+  ...over,
+});
+
+test("selectFeed applies each kind's bar", () => {
+  const ids = selectFeed([
+    stay({ liteapiId: "h-ok", name: "H ok" }),
+    stay({ liteapiId: "h-3star", name: "H 3", stars: 3 }),
+    stay({ liteapiId: "h-few", name: "H few", reviewCount: 40 }),
+    stay({ liteapiId: "h-low", name: "H low", rating: 8.4 }),
+    stay({ liteapiId: "d-ok", name: "D ok", kind: "dar", stars: null, reviewCount: 20 }),
+    stay({ liteapiId: "d-few", name: "D few", kind: "dar", reviewCount: 19 }),
+    stay({ liteapiId: "v-ok", name: "V ok", kind: "home", rating: 9.1, reviewCount: 10 }),
+    stay({ liteapiId: "v-low", name: "V low", kind: "home", rating: 8.9, reviewCount: 300 }),
+  ]).map((h) => h.liteapiId);
+  assert.deepEqual(ids, ["h-ok", "d-ok", "v-ok"]);
+});
+
+test("selectFeed tops up a thin governorate with its best hotels and dars, up to 3", () => {
+  const feed = selectFeed([
+    // Tunis is full: nothing added there.
+    stay({ liteapiId: "t1", name: "T1" }),
+    stay({ liteapiId: "t2", name: "T2" }),
+    stay({ liteapiId: "t3", name: "T3" }),
+    stay({ liteapiId: "t-low", name: "T low", rating: 8 }),
+    // Gafsa has one strict stay and four candidates.
+    stay({ liteapiId: "g1", name: "G1", governorate: "gafsa" }),
+    stay({ liteapiId: "g-75", name: "G 7.5", governorate: "gafsa", rating: 7.5, stars: 3, reviewCount: 10 }),
+    stay({ liteapiId: "g-80", name: "G 8.0", governorate: "gafsa", rating: 8, kind: "dar" }),
+    stay({ liteapiId: "g-82", name: "G 8.2", governorate: "gafsa", rating: 8.2 }),
+    stay({ liteapiId: "g-few", name: "G few", governorate: "gafsa", rating: 9, reviewCount: 9 }),
+    stay({ liteapiId: "g-villa", name: "G villa", governorate: "gafsa", kind: "home", rating: 8.8 }),
+  ]);
+  assert.deepEqual(feed.map((h) => h.liteapiId), ["t1", "t2", "t3", "g1", "g-82", "g-80"]);
+});
+
+test("selectFeed keeps one entry for a stay Nuitee lists twice, the one with more reviews", () => {
+  const feed = selectFeed([
+    stay({ liteapiId: "a", name: "Iberostar Selection Eolia Djerba", city: "Djerba Midun", lat: 33.840555, lng: 10.999581, reviewCount: 59 }),
+    stay({ liteapiId: "b", name: "Iberostar Selection Eolia  Djerba", city: "Midoun", lat: 33.840651, lng: 10.999277, reviewCount: 561 }),
+    stay({ liteapiId: "c", name: "The Residence", city: "Tunis", lat: 36.88, lng: 10.33 }),
+    stay({ liteapiId: "d", name: "The Residence", city: "Douz", lat: 33.45, lng: 9.02 }),
+  ]);
+  assert.deepEqual(feed.map((h) => h.liteapiId), ["b", "c", "d"], "same-named stays far apart are both kept");
 });
 
 test("isShowablePhoto allows https on cupid.travel only", () => {

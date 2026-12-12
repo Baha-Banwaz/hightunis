@@ -1,24 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ExternalLink, RefreshCw, Star } from "lucide-react";
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
+import { placeLine } from "@/lib/hotels/place";
+import { GOVERNORATES, governorateName } from "@/lib/hotels/governorates";
 
-const placeName = (slug: string) => DESTINATION_SEED.find((d) => d.slug === slug)?.name ?? slug;
+const placeName = (slug: string | null) => DESTINATION_SEED.find((d) => d.slug === slug)?.name ?? slug ?? "";
 const oneDecimal = (v: number | string | null) => (v === null || v === "" || Number.isNaN(Number(v)) ? "–" : Number(v).toFixed(1));
 
-// The hotels from Nuitee. The list itself is automatic (the daily sync keeps
-// Tunisia's best-rated hotels); here the admin picks which are featured on
-// the homepage, in what order, and hides any they don't want on the site.
+// The stays from Nuitee (hotels, dars, villas). The list itself is automatic
+// (the daily sync keeps Tunisia's best-rated stays); here the admin picks
+// which are featured on the homepage, in what order, hides any they don't
+// want on the site, and corrects a governorate the sync got wrong.
+
+type Kind = "hotel" | "dar" | "home";
+const KIND_NAMES: Record<Kind, string> = { hotel: "Hotel", dar: "Dar", home: "Villa" };
+const PAGE_SIZE = 50;
 
 interface Hotel {
   id: string;
   liteapi_id: string;
   slug: string;
   name: string;
+  kind: Kind;
   city: string | null;
-  destination_slug: string;
+  /** The one the site uses: the override, else the sync's. */
+  governorate: string | null;
+  governorate_auto: string | null;
+  governorate_override: string | null;
+  destination_slug: string | null;
   stars: number | string | null;
   rating: number | string | null;
   review_count: number | null;
@@ -40,6 +52,8 @@ interface SyncResult {
   dropped: string[];
   detailsFetched: number;
   detailsFailed: string[];
+  detailsWaiting?: number;
+  byKind?: Record<Kind, number>;
 }
 
 function when(iso: string | null): string {
@@ -76,16 +90,20 @@ export default function AdminHotels() {
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [liteapi, setLiteapi] = useState<LiteapiMode | null>(null);
-  const [prices, setPrices] = useState<Record<string, number | null>>({});
+  // null: no rooms that night; "failed": Nuitee didn't answer.
+  const [prices, setPrices] = useState<Record<string, number | null | "failed">>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
+  const [query, setQuery] = useState("");
+  const [region, setRegion] = useState("");
+  const [kind, setKind] = useState("");
+  const [page, setPage] = useState(0);
 
-  /** The list; with `withPrices`, today's card prices too (slower: a supplier call). */
   const load = useCallback(
-    async (withPrices: boolean) => {
+    async () => {
       const res = await fetch("/api/admin/hotels", { cache: "no-store" }).catch(() => null);
       if (res?.status === 401) {
         router.push("/admin/login");
@@ -102,28 +120,57 @@ export default function AdminHotels() {
       setLastSync(body.lastSync);
       setLiteapi(body.liteapi ?? null);
       setLoading(false);
-      if (!withPrices) return;
-
-      // Today's card price for the shown hotels, as guests see it.
-      const shown = (body.hotels as Hotel[]).filter((h) => h.in_feed && !h.hidden).map((h) => h.liteapi_id);
-      const batches: string[][] = [];
-      for (let i = 0; i < shown.length; i += 30) batches.push(shown.slice(i, i + 30));
-      const all = await Promise.all(
-        batches.map((b) =>
-          fetch(`/api/hotels/prices?ids=${b.join(",")}`, { cache: "no-store" })
-            .then((r) => (r.ok ? r.json() : { prices: {} }))
-            .catch(() => ({ prices: {} })),
-        ),
-      );
-      setPrices(Object.assign({}, ...all.map((a: { prices?: Record<string, number | null> }) => a.prices ?? {})));
     },
     [router],
   );
 
   useEffect(() => {
     // The fetch's state updates happen after it resolves, not during the effect.
-    void Promise.resolve().then(() => load(true));
+    void Promise.resolve().then(() => load());
   }, [load]);
+
+  const featured = hotels.filter((h) => h.featured);
+
+  const q = query.trim().toLowerCase();
+  const filtered = useMemo(
+    () =>
+      hotels.filter(
+        (h) =>
+          (!region || (region === "none" ? !h.governorate : h.governorate === region)) &&
+          (!kind || h.kind === kind) &&
+          (!q || h.name.toLowerCase().includes(q) || (h.city ?? "").toLowerCase().includes(q)),
+      ),
+    [hotels, region, kind, q],
+  );
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const rows = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+
+  // Today's card price, as guests see it, for the rows on this page only
+  // (each is a supplier call). Villas are on request, never priced.
+  const wanted = rows
+    .filter((h) => h.in_feed && !h.hidden && h.kind !== "home" && !(h.liteapi_id in prices))
+    .map((h) => h.liteapi_id)
+    .join(",");
+  // Each stay is asked for once, even while its answer is still on the way.
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    const ids = wanted ? wanted.split(",").filter((id) => !asked.current.has(id)) : [];
+    if (ids.length === 0) return;
+    for (const id of ids) asked.current.add(id);
+    for (let i = 0; i < ids.length; i += 30) {
+      const batch = ids.slice(i, i + 30);
+      fetch(`/api/hotels/prices?ids=${batch.join(",")}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .then((body: { prices?: Record<string, number | null> } | null) =>
+          setPrices((prev) => ({
+            ...prev,
+            ...Object.fromEntries(batch.map((id) => [id, body ? (body.prices?.[id] ?? null) : "failed"])),
+          })),
+        );
+    }
+  }, [wanted]);
 
   /** Shows the change at once, saves it, then re-reads the list (the server's word wins). */
   const patch = async (key: string, body: object, optimistic: (list: Hotel[]) => Hotel[]) => {
@@ -138,11 +185,10 @@ export default function AdminHotels() {
       const b = await res?.json().catch(() => null);
       alert(b?.error ?? "Could not save. Please try again.");
     }
-    await load(false);
+    await load();
     setBusy(null);
   };
 
-  const featured = hotels.filter((h) => h.featured);
   const move = (id: string, dir: -1 | 1) => {
     const order = featured.map((h) => h.id);
     const i = order.indexOf(id);
@@ -166,7 +212,7 @@ export default function AdminHotels() {
       return;
     }
     setSyncResult(body);
-    await load(true);
+    await load();
   };
 
   const shownCount = hotels.filter((h) => h.in_feed && !h.hidden).length;
@@ -175,15 +221,17 @@ export default function AdminHotels() {
     <div>
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
         <div>
-          <h1 className="text-4xl font-black tracking-tighter uppercase text-black">Hotels</h1>
+          <h1 className="text-4xl font-black tracking-tighter uppercase text-black">Stays</h1>
           <p className="text-sm text-black/40 font-semibold mt-1">
             {`${shownCount} on the site · ${featured.length} featured · last sync ${when(lastSync)}`}
           </p>
           {liteapi && <KeyMode mode={liteapi} />}
           <p className="text-sm text-black/60 font-medium mt-3 max-w-2xl">
-            The list comes from Nuitee every night: 4.5 and 5-star hotels in our destinations rated 8.5 or more by at
-            least 50 guests. Featured hotels show on the homepage in this order; until any are featured, the
-            best-rated ones do. Hidden hotels are taken off the site.
+            The list comes from Nuitee every night, for all of Tunisia: hotels with 4 stars or more rated 8.5+ by at
+            least 50 guests, dars and guest houses rated 8.5+ (20 reviews), and villas rated 9+ (10 reviews), shown
+            on request. A region with fewer than 3 gets its best hotels and dars rated 7.5+. Featured stays show on
+            the homepage in this order; until any are featured, the best-rated ones do. Hidden stays are taken off
+            the site. Change a stay&apos;s region if the sync placed it wrong; Auto puts it back.
           </p>
         </div>
         <button
@@ -200,7 +248,16 @@ export default function AdminHotels() {
       {syncResult && (
         <div role="status" className="bg-white border border-black/20 p-6 mb-8 text-sm">
           <p className="font-bold uppercase tracking-widest text-xs mb-2">Sync finished</p>
-          <p>{`${syncResult.inFeed} hotels in the list. ${syncResult.detailsFetched} refreshed from Nuitee.`}</p>
+          <p>
+            {`${syncResult.inFeed} stays in the list` +
+              (syncResult.byKind
+                ? ` (${syncResult.byKind.hotel} hotels, ${syncResult.byKind.dar} dars, ${syncResult.byKind.home} villas)`
+                : "") +
+              `. ${syncResult.detailsFetched} refreshed from Nuitee.`}
+          </p>
+          {(syncResult.detailsWaiting ?? 0) > 0 && (
+            <p>{`${syncResult.detailsWaiting} still show only one photo: press Sync now again, or the nightly sync will fetch them.`}</p>
+          )}
           {syncResult.added.length > 0 && <p>{`Added: ${syncResult.added.join(", ")}.`}</p>}
           {syncResult.dropped.length > 0 && <p>{`No longer matching, taken off the site: ${syncResult.dropped.join(", ")}.`}</p>}
           {syncResult.detailsFailed.length > 0 && (
@@ -215,14 +272,66 @@ export default function AdminHotels() {
         <div className="bg-white border border-black/20 p-8 text-sm font-bold text-red-700">{error}</div>
       ) : hotels.length === 0 ? (
         <div className="bg-white border border-black/20 p-16 text-center text-sm text-black/40 font-bold uppercase tracking-widest">
-          No hotels yet. Press Sync now.
+          No stays yet. Press Sync now.
         </div>
       ) : (
+        <>
+        <div className="flex flex-col md:flex-row gap-4 mb-4">
+          <input
+            type="search"
+            aria-label="Search stays by name or town"
+            placeholder="Search name or town"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(0);
+            }}
+            className="bg-white border border-black/20 px-4 py-3 text-sm font-semibold md:w-72"
+          />
+          <select
+            aria-label="Filter by region"
+            value={region}
+            onChange={(e) => {
+              setRegion(e.target.value);
+              setPage(0);
+            }}
+            className="bg-white border border-black/20 px-4 py-3 text-sm font-semibold"
+          >
+            <option value="">{`All regions (${hotels.length})`}</option>
+            {GOVERNORATES.map((g) => {
+              const n = hotels.filter((h) => h.governorate === g.slug).length;
+              return n > 0 ? (
+                <option key={g.slug} value={g.slug}>{`${g.name} (${n})`}</option>
+              ) : null;
+            })}
+            {hotels.some((h) => !h.governorate) && (
+              <option value="none">{`No region yet (${hotels.filter((h) => !h.governorate).length})`}</option>
+            )}
+          </select>
+          <select
+            aria-label="Filter by kind of stay"
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value);
+              setPage(0);
+            }}
+            className="bg-white border border-black/20 px-4 py-3 text-sm font-semibold"
+          >
+            <option value="">All kinds</option>
+            <option value="hotel">Hotels</option>
+            <option value="dar">Dars & guest houses</option>
+            <option value="home">Villas & residences</option>
+          </select>
+          <p role="status" className="text-xs font-bold text-black/40 self-center">
+            {`${filtered.length} ${filtered.length === 1 ? "stay" : "stays"}`}
+          </p>
+        </div>
         <div className="bg-white border border-black/20 overflow-x-auto">
-          <table className="w-full text-left min-w-[860px]">
+          <table className="w-full text-left min-w-[1000px]">
             <thead>
               <tr className="border-b border-black/20 text-[10px] font-bold uppercase tracking-[2px] text-black/40">
-                <th className="px-4 py-4">Hotel</th>
+                <th className="px-4 py-4">Stay</th>
+                <th className="px-4 py-4">Region</th>
                 <th className="px-4 py-4">Rating</th>
                 <th className="px-4 py-4">From / night</th>
                 <th className="px-4 py-4">Status</th>
@@ -232,7 +341,7 @@ export default function AdminHotels() {
               </tr>
             </thead>
             <tbody>
-              {hotels.map((h) => {
+              {rows.map((h) => {
                 const fi = featured.findIndex((f) => f.id === h.id);
                 const onSite = h.in_feed && !h.hidden;
                 const price = prices[h.liteapi_id];
@@ -257,10 +366,37 @@ export default function AdminHotels() {
                             <ExternalLink size={12} aria-hidden />
                           </a>
                           <p className="text-[11px] font-semibold text-black/50">
-                            {`${h.city ?? ""}${h.city ? " · " : ""}${placeName(h.destination_slug)}`}
+                            {`${KIND_NAMES[h.kind] ?? "Hotel"} · ${placeLine(h.city, governorateName(h.governorate) || placeName(h.destination_slug))}`}
                           </p>
                         </div>
                       </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <select
+                        aria-label={`Region of ${h.name}`}
+                        value={h.governorate_override ?? ""}
+                        disabled={busy !== null}
+                        onChange={(e) => {
+                          const governorate = e.target.value || null;
+                          void patch(`g:${h.id}`, { id: h.id, governorate }, (list) =>
+                            list.map((x) =>
+                              x.id === h.id
+                                ? { ...x, governorate_override: governorate, governorate: governorate ?? x.governorate_auto }
+                                : x,
+                            ),
+                          );
+                        }}
+                        className={`bg-transparent border px-2 py-1 text-xs font-semibold max-w-40 ${
+                          h.governorate_override ? "border-black" : "border-black/20"
+                        }`}
+                      >
+                        <option value="">{`Auto: ${governorateName(h.governorate_auto) || "none"}`}</option>
+                        {GOVERNORATES.map((g) => (
+                          <option key={g.slug} value={g.slug}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-4 py-3 text-sm font-bold whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">
@@ -269,7 +405,17 @@ export default function AdminHotels() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-sm font-bold whitespace-nowrap">
-                      {!onSite ? "–" : price === undefined ? "…" : price === null ? "No rooms" : `€${Math.round(price)}`}
+                      {!onSite
+                        ? "–"
+                        : h.kind === "home"
+                          ? "On request"
+                          : price === undefined
+                            ? "…"
+                            : price === "failed"
+                              ? "Unavailable"
+                              : price === null
+                                ? "No rooms"
+                                : `€${Math.round(price)}`}
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -341,6 +487,28 @@ export default function AdminHotels() {
             </tbody>
           </table>
         </div>
+        {pages > 1 && (
+          <nav aria-label="Pages" className="flex items-center justify-end gap-4 mt-4 text-xs font-bold uppercase tracking-[2px]">
+            <button
+              type="button"
+              onClick={() => setPage(current - 1)}
+              disabled={current === 0}
+              className="px-4 py-2 border border-black/20 bg-white disabled:opacity-30"
+            >
+              Previous
+            </button>
+            <span>{`Page ${current + 1} of ${pages}`}</span>
+            <button
+              type="button"
+              onClick={() => setPage(current + 1)}
+              disabled={current >= pages - 1}
+              className="px-4 py-2 border border-black/20 bg-white disabled:opacity-30"
+            >
+              Next
+            </button>
+          </nav>
+        )}
+        </>
       )}
     </div>
   );

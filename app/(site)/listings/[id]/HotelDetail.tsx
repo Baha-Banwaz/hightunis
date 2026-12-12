@@ -4,15 +4,16 @@ import { Breadcrumbs } from "@/app/components/Breadcrumbs";
 import { JsonLd, breadcrumbSchema, hotelSchema } from "@/lib/structured-data";
 import { brandSafe } from "@/app/components/Brand";
 import { HEADING_PREFIX, facilityHighlights } from "@/lib/hotels/content";
-import { destinationName, ratingLine, starsLabel, type HotelPageRow } from "@/lib/hotels/queries";
+import { ratingLine, stayBadge, stayPlace, type HotelPageRow } from "@/lib/hotels/queries";
 import PropertyGallery from "./PropertyGallery";
 import HotelBooking from "./HotelBooking";
 
-// A Nuitee hotel's page. The text and photos come from the daily sync; the
-// prices and the Book link are fetched live by HotelBooking.
+// A stay's page (hotel, dar or villa from Nuitee). The text and photos come
+// from the daily sync; the prices and the Book link are fetched live by
+// HotelBooking. Villas and homes are on request: the concierge books them.
 
 export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
-  const destination = destinationName(hotel.destination_slug);
+  const onRequest = hotel.kind === "home";
   const trail = [
     { name: "Home", href: "/" },
     { name: "The Collection", href: "/listings" },
@@ -25,7 +26,8 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
   const facilities = hotel.facilities ?? [];
   const highlights = facilityHighlights(facilities, 9);
   const rating = ratingLine(hotel.rating, hotel.review_count);
-  const place = hotel.city && !destination.includes(hotel.city) ? `${hotel.city}, ${destination}` : destination;
+  const place = stayPlace(hotel);
+  const noun = hotel.kind === "hotel" ? "hotel" : hotel.kind === "dar" ? "house" : "residence";
 
   return (
     <div className="bg-white min-h-screen pt-32 pb-24 text-black">
@@ -43,8 +45,8 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
           </div>
           <div className="flex flex-col items-start md:items-end gap-2 shrink-0">
             <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[3px]">
-              <Star size={14} aria-hidden className="fill-black" />
-              {starsLabel(hotel.stars)}
+              {hotel.kind === "hotel" && <Star size={14} aria-hidden className="fill-black" />}
+              {stayBadge(hotel)}
             </span>
             {rating && (
               <span className="text-2xl md:text-3xl font-bold tracking-tight">
@@ -60,7 +62,7 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-24 relative">
           <div className="lg:col-span-8">
             <h2 className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-8 border-b border-black/20 pb-4">
-              About the hotel
+              {`About the ${noun}`}
             </h2>
             <div className="flex flex-col gap-6 mb-20 max-w-3xl">
               {description.map((para, i) =>
@@ -122,8 +124,9 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
             )}
 
             <p className="text-base font-medium leading-[1.7] text-black/60 max-w-2xl">
-              Prices are live from our booking partner and change with availability. Book online in a few
-              steps, or ask our concierge to arrange the stay, transfers included. More in{" "}
+              {onRequest
+                ? "Private residences are arranged by our concierge: we confirm availability and the rate for your dates, and arrange transfers if you need them. More in "
+                : "Prices are live from our booking partner and change with availability. Book online in a few steps, or ask our concierge to arrange the stay, transfers included. More in "}
               <Link href="/listings" className="text-black border-b border-black hover:opacity-50 transition-opacity">
                 the collection
               </Link>
@@ -132,7 +135,7 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
           </div>
 
           <div className="lg:col-span-4">
-            <HotelBooking hotelId={hotel.id} liteapiId={hotel.liteapi_id} hotelName={hotel.name} />
+            <HotelBooking hotelId={hotel.id} liteapiId={hotel.liteapi_id} hotelName={hotel.name} onRequest={onRequest} />
           </div>
         </div>
       </div>
