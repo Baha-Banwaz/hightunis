@@ -83,6 +83,14 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.5px;
 }
 
+/* The big headlines (page titles and section titles set in font-black) use
+   DM Sans at its heaviest weight, 1000, one step past Tailwind's 900. Small
+   bold text keeps 900 so it does not clog. Unlayered, so it wins over the
+   font-black utility. */
+h1.font-black, h2.font-black {
+  font-weight: 1000;
+}
+
 /* The AI concierge orb (app/components/planner/AiOrb.tsx): a looping clip
    of a glass sphere, cropped to the sphere and clipped to a circle. The
    clip is on black; scaling it a little pushes the black corners outside the
