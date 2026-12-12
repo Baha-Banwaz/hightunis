@@ -60,6 +60,8 @@ export interface HotelStore {
 export type SyncResult = {
   inFeed: number;
   added: string[];
+  /** The page slugs of the stays in `added`, in the same order. */
+  addedSlugs: string[];
   dropped: string[];
   detailsFetched: number;
   detailsFailed: string[];
@@ -177,6 +179,7 @@ export async function syncHotels(destinations: Destination[], store: HotelStore,
   return {
     inFeed: feed.length,
     added: feed.filter((h) => !known.has(h.liteapiId)).map((h) => h.name),
+    addedSlugs: feed.filter((h) => !known.has(h.liteapiId)).map((h) => newSlugs.get(h.liteapiId)!),
     dropped,
     detailsFetched: details.size,
     detailsFailed,

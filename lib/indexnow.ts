@@ -64,7 +64,44 @@ export function parseSitemapLocs(xml: string): string[] {
   return out;
 }
 
-export type IndexNowBatch ={ urls: number; status: number; ok: boolean; body?: string };
+// The public pages a saved (or deleted) admin row appears on: its own page and
+// the list it sits in. Unpublished rows have no public page, so they give
+// nothing.
+export function pageUrlsFor(
+  collection: string,
+  rows: readonly Record<string, unknown>[] | null | undefined,
+): string[] {
+  const base = collection === "properties" || collection === "hotels" ? "/listings" : collection === "blog_posts" ? "/blog" : null;
+  if (!base) return [];
+  const urls: string[] = [];
+  for (const row of rows ?? []) {
+    const slug = typeof row.slug === "string" ? row.slug.trim() : "";
+    if (!slug) continue;
+    if ("published" in row && row.published !== true) continue;
+    urls.push(`https://${INDEXNOW_HOST}${base}/${encodeURIComponent(slug)}`);
+  }
+  if (urls.length) urls.push(`https://${INDEXNOW_HOST}${base}`);
+  return urls;
+}
+
+// For the automatic pings (admin saves, the hotel sync): only the production
+// deployment speaks for www.hightunis.com, never a preview or a laptop.
+export function autoNotifyEnabled(): boolean {
+  return process.env.VERCEL_ENV === "production";
+}
+
+// Fire-and-forget form of submitToIndexNow for the automatic pings: never
+// throws, does nothing outside production or without URLs.
+export async function notifyIndexNow(urls: readonly string[]): Promise<void> {
+  if (!urls.length || !autoNotifyEnabled()) return;
+  try {
+    await submitToIndexNow(urls);
+  } catch (err) {
+    console.error("[indexnow] notify failed", err instanceof Error ? err.message : err);
+  }
+}
+
+export type IndexNowBatch = { urls: number; status: number; ok: boolean; body?: string };
 export type IndexNowResult = { submitted: number; rejected: string[]; batches: IndexNowBatch[]; ok: boolean };
 
 // 200: received. 202: received, key validation still pending. Anything else is

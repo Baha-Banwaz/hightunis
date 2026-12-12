@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { notifyIndexNow, pageUrlsFor } from "@/lib/indexnow";
 import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminHotelPatchSchema } from "@/lib/validation";
@@ -111,11 +112,19 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Could not save." }, { status: 500 });
     }
   } else {
-    const { error } = await supabaseAdmin.from("hotels").update({ hidden: input.hidden }).eq("id", input.id);
+    const { data, error } = await supabaseAdmin
+      .from("hotels")
+      .update({ hidden: input.hidden })
+      .eq("id", input.id)
+      .select("slug, in_feed");
     if (error) {
       console.error("[admin/hotels] hide failed:", error.message);
       return NextResponse.json({ error: "Could not save." }, { status: 500 });
     }
+    // Shown or hidden, the stay's page appeared or now answers 404: tell
+    // IndexNow after the response (production only).
+    const urls = pageUrlsFor("hotels", (data ?? []).filter((r) => r.in_feed));
+    if (urls.length) after(() => notifyIndexNow(urls));
   }
 
   refreshPages();

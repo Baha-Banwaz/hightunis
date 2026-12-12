@@ -7,6 +7,8 @@ import {
   INDEXNOW_ENDPOINT,
   INDEXNOW_MAX_URLS,
   keyLocation,
+  notifyIndexNow,
+  pageUrlsFor,
   parseSitemapLocs,
   submitToIndexNow,
 } from "./indexnow.ts";
@@ -118,4 +120,51 @@ test("submitToIndexNow sends nothing when no URL qualifies, and survives network
   }) as unknown as typeof fetch;
   const res = await submitToIndexNow(["https://www.hightunis.com/"], { fetch: failing, key: "k" });
   assert.deepEqual(res.batches, [{ urls: 1, status: 0, ok: false, body: "network down" }]);
+});
+
+test("pageUrlsFor gives a published row's page and its list, nothing for drafts", () => {
+  assert.deepEqual(
+    pageUrlsFor("blog_posts", [
+      { slug: "sidi-bou-said", published: true },
+      { slug: "draft-post", published: false },
+    ]),
+    ["https://www.hightunis.com/blog/sidi-bou-said", "https://www.hightunis.com/blog"],
+  );
+  assert.deepEqual(pageUrlsFor("properties", [{ slug: "villa-x", published: true }]), [
+    "https://www.hightunis.com/listings/villa-x",
+    "https://www.hightunis.com/listings",
+  ]);
+  assert.deepEqual(pageUrlsFor("hotels", [{ slug: "dar-el-jeld" }]), [
+    "https://www.hightunis.com/listings/dar-el-jeld",
+    "https://www.hightunis.com/listings",
+  ]);
+  assert.deepEqual(pageUrlsFor("blog_posts", [{ slug: "draft", published: false }]), []);
+  assert.deepEqual(pageUrlsFor("inquiries", [{ slug: "x" }]), []);
+  assert.deepEqual(pageUrlsFor("properties", null), []);
+});
+
+test("notifyIndexNow only sends from the production deployment", async () => {
+  const prev = process.env.VERCEL_ENV;
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    return new Response(null, { status: 200 });
+  }) as unknown as typeof fetch;
+  try {
+    delete process.env.VERCEL_ENV;
+    await notifyIndexNow(["https://www.hightunis.com/"]);
+    process.env.VERCEL_ENV = "preview";
+    await notifyIndexNow(["https://www.hightunis.com/"]);
+    assert.equal(calls, 0);
+    process.env.VERCEL_ENV = "production";
+    await notifyIndexNow([]);
+    assert.equal(calls, 0);
+    await notifyIndexNow(["https://www.hightunis.com/"]);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (prev === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prev;
+  }
 });
