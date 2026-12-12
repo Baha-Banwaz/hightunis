@@ -19,6 +19,18 @@ export const metadata: Metadata = {
 
 const TRAIL = [{ name: "Home", href: "/" }, { name: "Agency", href: "/services" }];
 
+/** Each service's photograph, by its title (as in the services table, any case). */
+const SERVICE_IMAGES: Record<string, string> = {
+  "social media management": "/agency/social-media.jpg",
+  "content production": "/agency/content-production.jpg",
+  "website design": "/agency/website-design.jpg",
+  "brand strategy": "/agency/brand-strategy.jpg",
+  "digital advertising": "/agency/digital-advertising.jpg",
+  "influencer partnerships": "/agency/influencer-partnerships.jpg",
+};
+/** For a service added later without a photo of its own. */
+const FALLBACK_IMAGES = Object.values(SERVICE_IMAGES);
+
 export default async function ServicesPage() {
   const { data: rawServices, error } = await supabase
     .from("services")
@@ -30,20 +42,12 @@ export default async function ServicesPage() {
 
   const services = rawServices || [];
 
-  // TODO_CONTENT_NEEDED: photographs of the actual work, uploaded through the
-  // admin so each service carries its own image_url and none of this is used.
-  //
-  // These are stock photographs standing in for services we perform, hotlinked
-  // from Unsplash. Two of the five originally listed here had been deleted from
-  // Unsplash and were returning 404 in production, which is how this list was
-  // found: any hardcoded external URL can rot without warning, and nothing in
-  // the build would catch it. The two dead ones are removed; the remaining
-  // three cycle.
-  const defaultImages = [
-    "https://images.unsplash.com/photo-1505330622279-bf7d7fc918f4?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop",
-    "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?q=80&w=1200&auto=format&fit=crop",
-  ];
+  // A photograph per service until the admin uploads one of the actual work
+  // (a service's own image_url always wins). Unsplash photos (free licence),
+  // served from /public rather than hotlinked: an external URL can be deleted
+  // without warning, as two of the old hotlinked ones were.
+  const imageFor = (title: string, idx: number) =>
+    SERVICE_IMAGES[title.trim().toLowerCase()] ?? FALLBACK_IMAGES[idx % FALLBACK_IMAGES.length];
 
   return (
     <div className="bg-white min-h-screen pt-32 pb-24 text-black">
@@ -78,7 +82,7 @@ export default async function ServicesPage() {
              <div key={service.id} className={`flex flex-col ${idx % 2 === 1 ? 'md:flex-row-reverse' : 'md:flex-row'} items-center gap-12 md:gap-24`}>
                 <div className="w-full md:w-1/2 relative h-[50vh] md:h-[70vh] bg-stone">
                   <Image
-                    src={service.image_url || defaultImages[idx % defaultImages.length]}
+                    src={service.image_url || imageFor(service.title ?? "", idx)}
                     alt={service.title}
                     fill
                     sizes="(max-width: 768px) 100vw, 50vw"
