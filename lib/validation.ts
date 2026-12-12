@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { INQUIRY_STATUSES } from "./inquiry-status.ts";
 import { TRANSPORT_ADD_ON_KINDS } from "./planner/types.ts";
+import { GOVERNORATES } from "./hotels/governorates.ts";
 
 // Every payload that reaches the database passes through one of these schemas.
 // z.object() strips unknown keys, so a client cannot write a column it was
@@ -396,9 +397,13 @@ export function parseAdminPayload(
 // Admin: the Hotels page
 // ---------------------------------------------------------------------------
 
-/** One toggle on a hotel, or the featured hotels' new order (ids, first first). */
+/**
+ * One toggle on a stay, its governorate set by hand (null: back to the
+ * sync's), or the featured stays' new order (ids, first first).
+ */
 export const adminHotelPatchSchema = z.union([
   z.object({ id: z.uuid(), featured: z.boolean() }).strict(),
   z.object({ id: z.uuid(), hidden: z.boolean() }).strict(),
+  z.object({ id: z.uuid(), governorate: z.enum(GOVERNORATES.map((g) => g.slug) as [string, ...string[]]).nullable() }).strict(),
   z.object({ order: z.array(z.uuid()).min(1).max(100) }).strict(),
 ]);
