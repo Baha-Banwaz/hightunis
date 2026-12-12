@@ -1,23 +1,56 @@
-// Hotel content from Nuitee (LiteAPI): which hotels the site shows, and what
-// it shows about them. Pure functions over the API's JSON, so they are tested
-// without the network (content.test.ts); the calls live in liteapi-content.ts.
+// Stays from Nuitee (LiteAPI): which ones the site shows, and what it shows
+// about them. Pure functions over the API's JSON, so they are tested without
+// the network (content.test.ts); the calls live in liteapi-content.ts.
 //
-// The list is automatic: every hotel in one of our destinations with 4.5 or
-// 5 stars, a guest rating of 8.5 or more, and at least 50 reviews. Nuitee
-// filters stars and rating itself; reviews, deleted hotels and duplicates are
-// filtered here.
+// The list is automatic and covers all of Tunisia. Three kinds of stay, each
+// with its own bar:
+//   hotel  hotels, resorts, aparthotels    4+ stars, rated 8.5+, 50+ reviews
+//   dar    dars, riads, guest houses, B&Bs rated 8.5+, 20+ reviews
+//   home   villas, holiday homes           rated 9+, 10+ reviews; shown on
+//          request (Nuitee lists them, but can almost never book them)
+// A governorate with fewer than 3 stays over those bars also gets its best
+// hotels and dars rated 7.5+ (10+ reviews), up to 3, so no region that has
+// anything decent is left empty.
 
 import type { Destination } from "../planner/types.ts";
 import { haversineMeters } from "../planner/geo.ts";
+import { governorateOf } from "./governorates.ts";
 
-export const FEED_FILTER = { starRating: "4.5,5.0", minRating: 8.5, minReviews: 50 } as const;
+export type StayKind = "hotel" | "dar" | "home";
 
-/** One hotel as the list endpoint (/data/hotels) describes it. */
+/** Nuitee's hotelTypeId for each kind (GET /data/hotelTypes). */
+export const STAY_TYPES: Record<StayKind, readonly number[]> = {
+  hotel: [204, 206, 219], // Hotels, Resorts, Aparthotels
+  dar: [216, 227, 208, 252, 224, 273], // Guest houses, Riads, B&Bs, Country houses, Luxury tents, Safari tents
+  home: [213, 220, 250, 207], // Villas, Holiday homes, Private vacation homes, Residences
+};
+
+export const FEED_RULES: Record<StayKind, { minStars: number; minRating: number; minReviews: number }> = {
+  hotel: { minStars: 4, minRating: 8.5, minReviews: 50 },
+  dar: { minStars: 0, minRating: 8.5, minReviews: 20 },
+  home: { minStars: 0, minRating: 9, minReviews: 10 },
+};
+
+/** The top-up for governorates with few stays: bookable kinds only. */
+export const THIN_REGION = { below: 3, minRating: 7.5, minReviews: 10 } as const;
+
+/** The lowest rating any rule accepts: Nuitee filters the list by it. */
+export const LIST_MIN_RATING = THIN_REGION.minRating;
+
+export const KIND_OF_TYPE = new Map<number, StayKind>(
+  (Object.entries(STAY_TYPES) as [StayKind, readonly number[]][]).flatMap(([kind, ids]) => ids.map((id) => [id, kind] as const)),
+);
+
+/** One stay as the list endpoint (/data/hotels) describes it. */
 export type FeedHotel = {
   liteapiId: string;
   name: string;
+  kind: StayKind;
   city: string | null;
-  destinationSlug: string;
+  /** Null only for bad coordinates; such stays are never shown. */
+  governorate: string | null;
+  /** The planner destination it lies in, if any. */
+  destinationSlug: string | null;
   stars: number | null;
   rating: number | null;
   reviewCount: number | null;
@@ -94,52 +127,87 @@ function dedupe(hotels: FeedHotel[]): FeedHotel[] {
   for (const h of hotels) {
     const i = out.findIndex((o) => sameHotel(o, h));
     if (i === -1) out.push(h);
-    else if ((h.reviewCount ?? 0) > (out[i]!.reviewCount ?? 0)) out[i] = { ...h, destinationSlug: out[i]!.destinationSlug };
+    else if ((h.reviewCount ?? 0) > (out[i]!.reviewCount ?? 0)) out[i] = h;
   }
   return out;
 }
 
+/** The planner destination whose radius holds the point, the nearest if several. */
+function destinationAt(lat: number | null, lng: number | null, destinations: readonly Pick<Destination, "slug" | "lat" | "lng" | "radius_m">[]): string | null {
+  if (lat === null || lng === null) return null;
+  let best: { slug: string; d: number } | null = null;
+  for (const d of destinations) {
+    const m = haversineMeters(lat, lng, d.lat, d.lng);
+    if (m <= d.radius_m && (!best || m < best.d)) best = { slug: d.slug, d: m };
+  }
+  return best?.slug ?? null;
+}
+
 /**
- * The /data/hotels response for one destination, as the hotels the site
- * shows: deleted hotels, hotels under the rating or review count, and
- * duplicates are dropped.
+ * The entries of /data/hotels as candidate stays: one of our kinds, not
+ * deleted, with a photo we may show and a place in Tunisia. No quality bar
+ * yet (selectFeed applies it).
  */
-export function parseFeed(json: unknown, destination: Pick<Destination, "slug">): FeedHotel[] {
-  const hotels: FeedHotel[] = [];
-  for (const entry of arr(obj(json)?.data)) {
+export function parseStays(entries: unknown, destinations: readonly Pick<Destination, "slug" | "lat" | "lng" | "radius_m">[] = []): FeedHotel[] {
+  const stays: FeedHotel[] = [];
+  for (const entry of arr(entries)) {
     const h = obj(entry);
     const liteapiId = str(h?.id);
     const name = str(h?.name);
     if (!h || !liteapiId || !name || h.deletedAt) continue;
-    const reviewCount = num(h.reviewCount);
-    if ((reviewCount ?? 0) < FEED_FILTER.minReviews) continue;
-    const rating = positive(num(h.rating));
-    if (rating === null || rating < FEED_FILTER.minRating) continue;
-    hotels.push({
+    const kind = KIND_OF_TYPE.get(num(h.hotelTypeId) ?? -1);
+    const photo = [h.main_photo, h.thumbnail].find(isShowablePhoto) ?? null;
+    const lat = num(h.latitude, obj(h.location)?.latitude);
+    const lng = num(h.longitude, obj(h.location)?.longitude);
+    const governorate = governorateOf(lat, lng);
+    if (!kind || !photo || !governorate) continue;
+    stays.push({
       liteapiId,
       name,
+      kind,
       city: str(h.city),
-      destinationSlug: destination.slug,
+      governorate,
+      destinationSlug: destinationAt(lat, lng, destinations),
       stars: positive(num(h.stars, h.starRating)),
-      rating,
-      reviewCount,
+      rating: positive(num(h.rating)),
+      reviewCount: num(h.reviewCount),
       address: str(h.address),
-      lat: num(h.latitude, obj(h.location)?.latitude),
-      lng: num(h.longitude, obj(h.location)?.longitude),
+      lat,
+      lng,
       chain: str(h.chain) === "Not Available" ? null : str(h.chain),
-      photo: [h.main_photo, h.thumbnail].find(isShowablePhoto) ?? null,
+      photo,
       descriptionHtml: str(h.hotelDescription),
     });
   }
-  return dedupe(hotels);
+  return stays;
 }
 
-/** Feeds of several destinations as one list: a hotel inside two radii counts once, under the first. */
-export function mergeFeeds(feeds: FeedHotel[][]): FeedHotel[] {
-  const seen = new Set<string>();
-  const all: FeedHotel[] = [];
-  for (const feed of feeds) for (const h of feed) if (!seen.has(h.liteapiId)) { seen.add(h.liteapiId); all.push(h); }
-  return dedupe(all);
+const passes = (h: FeedHotel, r: { minStars?: number; minRating: number; minReviews: number }) =>
+  (h.rating ?? 0) >= r.minRating && (h.reviewCount ?? 0) >= r.minReviews && (h.stars ?? 0) >= (r.minStars ?? 0);
+
+const better = (a: FeedHotel, b: FeedHotel) => (b.rating ?? 0) - (a.rating ?? 0) || (b.reviewCount ?? 0) - (a.reviewCount ?? 0);
+
+/**
+ * The stays the site shows: each kind over its bar, then the top-up for thin
+ * governorates, without duplicates. In Nuitee's order, top-ups last.
+ */
+export function selectFeed(candidates: FeedHotel[]): FeedHotel[] {
+  const strict = dedupe(candidates.filter((h) => passes(h, FEED_RULES[h.kind])));
+  const perRegion = new Map<string, number>();
+  for (const h of strict) perRegion.set(h.governorate!, (perRegion.get(h.governorate!) ?? 0) + 1);
+  const chosen = new Set(strict.map((h) => h.liteapiId));
+  const topUps = candidates
+    .filter((h) => h.kind !== "home" && !chosen.has(h.liteapiId) && passes(h, THIN_REGION))
+    .sort(better);
+  const extra: FeedHotel[] = [];
+  for (const h of topUps) {
+    const n = perRegion.get(h.governorate!) ?? 0;
+    if (n >= THIN_REGION.below) continue;
+    if ([...strict, ...extra].some((o) => sameHotel(o, h))) continue;
+    extra.push(h);
+    perRegion.set(h.governorate!, n + 1);
+  }
+  return [...strict, ...extra];
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…" };
