@@ -104,12 +104,15 @@ export function articleSchema(post: {
 }
 
 /**
- * A hotel the site lists (from Nuitee's content). Only what Nuitee gives:
- * name, address as one line, coordinates and the official star rating.
+ * A stay the site lists (from Nuitee's content): a Hotel, a BedAndBreakfast
+ * (dars, guest houses) or a LodgingBusiness (villas, homes). Only what
+ * Nuitee gives: name, address as one line, coordinates and, for hotels, the
+ * official star rating.
  * Guest review scores are Nuitee's aggregate, not reviews collected here, so
  * they are not claimed as aggregateRating.
  */
 export function hotelSchema(hotel: {
+  kind?: "hotel" | "dar" | "home";
   name: string;
   slug: string;
   address: string | null;
@@ -124,7 +127,7 @@ export function hotelSchema(hotel: {
   const stars = Number(hotel.stars);
   return {
     "@context": "https://schema.org",
-    "@type": "Hotel",
+    "@type": hotel.kind === "dar" ? "BedAndBreakfast" : hotel.kind === "home" ? "LodgingBusiness" : "Hotel",
     name: hotel.name,
     url: `${SITE_URL}/listings/${hotel.slug}`,
     image: (hotel.photos ?? []).slice(0, 3),
@@ -137,6 +140,6 @@ export function hotelSchema(hotel: {
     ...(hotel.lat !== null && hotel.lng !== null && Number.isFinite(lat) && Number.isFinite(lng)
       ? { geo: { "@type": "GeoCoordinates", latitude: lat, longitude: lng } }
       : {}),
-    ...(Number.isFinite(stars) && stars > 0 ? { starRating: { "@type": "Rating", ratingValue: stars } } : {}),
+    ...((hotel.kind ?? "hotel") === "hotel" && Number.isFinite(stars) && stars > 0 ? { starRating: { "@type": "Rating", ratingValue: stars } } : {}),
   };
 }

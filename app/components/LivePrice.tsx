@@ -1,53 +1,72 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-// Live "from" prices for the hotel cards on a page.
+// Live "from" prices for the stay cards on a page.
 //
-// The page is static HTML; once it opens, LivePriceProvider asks
-// /api/hotels/prices once for every hotel on it, and each card's LivePrice
-// shows its own. So prices refresh on every visit while the page stays fast.
-// The price is for 2 adults, 1 night, two weeks out (see lib/hotels/prices.ts).
+// The page is static HTML. Each card's LivePrice asks for its price when it
+// comes near the screen (or is shown by a filter); LivePriceProvider gathers
+// those asks for a moment and sends them to /api/hotels/prices, 30 at a
+// time. So prices refresh on every visit, the page stays fast, and a list of
+// 150 stays doesn't ask Nuitee for all of them at once. The price is for 2
+// adults, 1 night, two weeks out (see lib/hotels/prices.ts).
 
-type State =
-  | { status: "loading" }
-  | { status: "ready"; prices: Record<string, number | null> }
-  | { status: "failed" };
+/** A price, null for "no rooms", "failed" when the request failed. */
+type Price = number | null | "failed";
 
-const PricesContext = createContext<State | null>(null);
+const PricesContext = createContext<Record<string, Price>>({});
+const RequestContext = createContext<((id: string) => void) | null>(null);
 
-export function LivePriceProvider({ hotelIds, children }: { hotelIds: string[]; children: ReactNode }) {
-  const [state, setState] = useState<State>({ status: "loading" });
-  const key = [...new Set(hotelIds)].join(",");
+/** How long asks are gathered before one request goes out. */
+const GATHER_MS = 60;
+const BATCH = 30;
 
-  useEffect(() => {
-    if (!key) return;
-    const controller = new AbortController();
-    // The route takes at most 30 hotels a request.
-    const ids = key.split(",");
-    const batches: string[][] = [];
-    for (let i = 0; i < ids.length; i += 30) batches.push(ids.slice(i, i + 30));
-    Promise.all(
-      batches.map((batch) =>
-        fetch(`/api/hotels/prices?ids=${encodeURIComponent(batch.join(","))}`, {
-          signal: controller.signal,
-          cache: "no-store",
-        }).then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status))))),
-      ),
-    )
-      .then((bodies: { prices?: Record<string, number | null> }[]) =>
-        setState({ status: "ready", prices: Object.assign({}, ...bodies.map((b) => b.prices ?? {})) }),
-      )
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
+export function LivePriceProvider({ children }: { children: ReactNode }) {
+  const [prices, setPrices] = useState<Record<string, Price>>({});
+  const asked = useRef(new Set<string>());
+  const pending = useRef(new Set<string>());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flush = useCallback(() => {
+    timer.current = null;
+    const ids = [...pending.current];
+    pending.current.clear();
+    const settle = (batch: string[], value: (id: string) => Price) =>
+      setPrices((prev) => ({ ...prev, ...Object.fromEntries(batch.map((id) => [id, value(id)])) }));
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const batch = ids.slice(i, i + BATCH);
+      fetch(`/api/hotels/prices?ids=${encodeURIComponent(batch.join(","))}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+        .then((body: { prices?: Record<string, number | null> }) => settle(batch, (id) => body.prices?.[id] ?? null))
+        .catch((err: unknown) => {
           console.warn("[live-price]", err instanceof Error ? err.message : err);
-          setState({ status: "failed" });
-        }
-      });
-    return () => controller.abort();
-  }, [key]);
+          settle(batch, () => "failed");
+        });
+    }
+  }, []);
 
-  return <PricesContext.Provider value={state}>{children}</PricesContext.Provider>;
+  const request = useCallback(
+    (id: string) => {
+      if (asked.current.has(id)) return;
+      asked.current.add(id);
+      pending.current.add(id);
+      timer.current ??= setTimeout(flush, GATHER_MS);
+    },
+    [flush],
+  );
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  return (
+    <RequestContext.Provider value={request}>
+      <PricesContext.Provider value={prices}>{children}</PricesContext.Provider>
+    </RequestContext.Provider>
+  );
 }
 
 const eur = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
@@ -65,15 +84,37 @@ export function formatEurCents(amount: number): string {
 
 /** A card's price line: "From €240 / night", or "See dates" when none is known. */
 export function LivePrice({ hotelId }: { hotelId: string }) {
-  const state = useContext(PricesContext);
-  if (!state || state.status === "loading") {
-    // Holds the line's height so the card doesn't jump when the price lands.
-    return (
-      <span aria-hidden className="inline-block h-[1em] w-28 animate-pulse bg-black/10 align-middle" />
+  const request = useContext(RequestContext);
+  const price = useContext(PricesContext)[hotelId];
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!request || !el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      request(hotelId);
+      return;
+    }
+    // A little ahead of the screen, so the price is there when the card is.
+    // A card hidden by a filter (display: none) never intersects until shown.
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          request(hotelId);
+        }
+      },
+      { rootMargin: "400px 0px" },
     );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [request, hotelId]);
+
+  if (price === undefined) {
+    // Holds the line's height so the card doesn't jump when the price lands.
+    return <span ref={ref} aria-hidden className="inline-block h-[1em] w-28 animate-pulse bg-black/10 align-middle" />;
   }
-  const price = state.status === "ready" ? state.prices[hotelId] : null;
   // One string child: a page translator then can't leave React holding a
   // text node it removed (see app/components/domGuard.ts).
-  return <span>{typeof price === "number" ? `From ${formatEur(price)} / night` : "See dates"}</span>;
+  return <span ref={ref}>{typeof price === "number" ? `From ${formatEur(price)} / night` : "See dates"}</span>;
 }

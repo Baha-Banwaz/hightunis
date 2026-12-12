@@ -1,5 +1,5 @@
-// Public reads of the hotels and the site's own estates, for the homepage,
-// /listings and the hotel pages. Anon key: RLS shows only hotels that are in
+// Public reads of the stays (hotels, dars, villas from Nuitee) and the site's
+// own estates, for the homepage, /listings and the stay pages. Anon key: RLS shows only hotels that are in
 // the feed and not hidden, and only published estates.
 
 import { cache } from "react";
@@ -7,9 +7,11 @@ import { supabase } from "@/lib/supabase";
 import { logQueryError } from "@/lib/query-log";
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
 import { placeLine } from "@/lib/hotels/place";
+import { governorateName } from "@/lib/hotels/governorates";
+import type { StayKind } from "@/lib/hotels/content";
 
 const CARD_COLUMNS =
-  "id, liteapi_id, slug, name, city, destination_slug, stars, rating, review_count, photos, featured, featured_order";
+  "id, liteapi_id, slug, name, kind, city, governorate, destination_slug, stars, rating, review_count, photos, featured, featured_order";
 const PAGE_COLUMNS = `${CARD_COLUMNS}, address, lat, lng, chain, description, facilities`;
 const ESTATE_COLUMNS = "id, name, slug, category, location, price, image_url, gallery";
 
@@ -21,8 +23,11 @@ export type HotelRow = {
   liteapi_id: string;
   slug: string;
   name: string;
+  kind: StayKind;
   city: string | null;
-  destination_slug: string;
+  /** Null until the first phase-11 sync has placed it. */
+  governorate: string | null;
+  destination_slug: string | null;
   stars: number | string | null;
   rating: number | string | null;
   review_count: number | null;
@@ -51,7 +56,7 @@ type EstateRow = {
   gallery: string[] | null;
 };
 
-/** One card on the homepage or /listings: a Nuitee hotel or one of our estates. */
+/** One card on the homepage or /listings: a stay from Nuitee or one of our estates. */
 export type CollectionItem = {
   key: string;
   slug: string;
@@ -59,17 +64,38 @@ export type CollectionItem = {
   location: string;
   /** The black label on the photo. */
   badge: string;
-  /** Which /listings tab the card is under. */
-  tab: string;
+  /** The /listings filters: governorate slug (null: only under "all"), and kind. */
+  region: string | null;
+  type: StayKind;
   images: string[];
 } & (
-  | { kind: "hotel"; liteapiId: string; rating: number | null; reviewCount: number | null }
+  | {
+      kind: "hotel";
+      liteapiId: string;
+      rating: number | null;
+      reviewCount: number | null;
+      /** A villa or home: no live price, booked through the concierge. */
+      onRequest: boolean;
+    }
   | { kind: "estate"; price: string }
 );
 
-export function destinationName(slug: string): string {
+export function destinationName(slug: string | null | undefined): string {
+  if (!slug) return "";
   return DESTINATION_SEED.find((d) => d.slug === slug)?.name ?? slug;
 }
+
+/** "Gammarth, Tunis": the town and its governorate (the planner destination for rows not yet placed). */
+export function stayPlace(h: Pick<HotelRow, "city" | "governorate" | "destination_slug">): string {
+  return placeLine(h.city, governorateName(h.governorate) || destinationName(h.destination_slug));
+}
+
+/** The label for a kind of stay, as the filters and badges say it. */
+export const KIND_LABELS: Record<StayKind, string> = {
+  hotel: "Hotels",
+  dar: "Dars & guest houses",
+  home: "Villas & residences",
+};
 
 const toNum = (v: number | string | null): number | null => {
   const n = typeof v === "string" ? Number(v) : v;
@@ -81,6 +107,13 @@ export function starsLabel(stars: number | string | null): string {
   return n ? `${Number.isInteger(n) ? n : n.toFixed(1)}-Star Hotel` : "Hotel";
 }
 
+/** The label on a stay's photo: "5-Star Hotel", "Dar & Guest House", "Private Residence". */
+export function stayBadge(h: Pick<HotelRow, "kind" | "stars">): string {
+  if (h.kind === "dar") return "Dar & Guest House";
+  if (h.kind === "home") return "Private Residence";
+  return starsLabel(h.stars);
+}
+
 /** "9.2 · 1,956 reviews", or null when Nuitee has no rating. */
 export function ratingLine(rating: number | string | null, reviews: number | null): string | null {
   const r = toNum(rating);
@@ -90,19 +123,20 @@ export function ratingLine(rating: number | string | null, reviews: number | nul
 }
 
 function hotelItem(h: HotelRow): CollectionItem {
-  const destination = destinationName(h.destination_slug);
   return {
     kind: "hotel",
     key: `hotel:${h.id}`,
     slug: h.slug,
     title: h.name,
-    location: placeLine(h.city, destination),
-    badge: starsLabel(h.stars),
-    tab: destination,
+    location: stayPlace(h),
+    badge: stayBadge(h),
+    region: h.governorate,
+    type: h.kind,
     images: (h.photos ?? []).slice(0, CARD_PHOTOS),
     liteapiId: h.liteapi_id,
     rating: toNum(h.rating),
     reviewCount: h.review_count,
+    onRequest: h.kind === "home",
   };
 }
 
@@ -114,7 +148,8 @@ function estateItem(p: EstateRow): CollectionItem {
     title: p.name,
     location: p.location,
     badge: p.category,
-    tab: p.category,
+    region: null,
+    type: "home",
     images: Array.from(new Set([p.image_url, ...(p.gallery ?? [])].filter((s): s is string => Boolean(s)))),
     price: p.price,
   };
@@ -131,7 +166,7 @@ function hotelsQuery(columns: string) {
     .order("review_count", { ascending: false, nullsFirst: false });
 }
 
-/** Everything on /listings: the hotels, then our own published estates. */
+/** Everything on /listings: the stays, then our own published estates. */
 export async function collectionItems(): Promise<CollectionItem[]> {
   const [hotels, estates] = await Promise.all([
     hotelsQuery(CARD_COLUMNS),
