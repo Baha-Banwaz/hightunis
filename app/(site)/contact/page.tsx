@@ -93,7 +93,7 @@ export default function ContactPage() {
                 SITE_CONFIG.headquarters and every page reads it from there;
                 only the street line is still missing. It is also the last gap
                 blocking `address.streetAddress` and `postalCode` in
-                localBusinessSchema().
+                organizationSchema().
               </ContentTodo>
 
               <a
@@ -122,7 +122,7 @@ export default function ContactPage() {
                     The concierge phone number, in full international format, for
                     example +216 71 000 000. Set SITE_CONFIG.phone and it renders
                     right here as a tel: link that dials on a tap. It should also
-                    go into localBusinessSchema() in lib/structured-data.tsx,
+                    go into organizationSchema() in lib/structured-data.tsx,
                     which omits `telephone` for the same reason. Nothing is shown
                     until there is a real number.
                   </ContentTodo>

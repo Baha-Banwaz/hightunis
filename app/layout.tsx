@@ -4,6 +4,7 @@ import { SITE_URL, SITE_CONFIG } from "@/lib/site-config";
 import { OG_DEFAULTS, TWITTER_DEFAULTS } from "@/lib/og";
 import SiteAnalytics from "@/app/components/SiteAnalytics";
 import { DOM_GUARD_SCRIPT } from "@/app/components/domGuard";
+import { JsonLd, organizationSchema } from "@/lib/structured-data";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -65,6 +66,8 @@ export default function RootLayout({
         suppressHydrationWarning
         className={`${dmSans.variable} font-sans min-h-screen flex flex-col antialiased bg-white text-rich-black`}
       >
+        {/* Who we are, on every page (pages add their own BreadcrumbList etc.) */}
+        <JsonLd data={organizationSchema()} />
         {children}
         <SiteAnalytics />
       </body>

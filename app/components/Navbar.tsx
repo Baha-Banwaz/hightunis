@@ -5,17 +5,20 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isHomePath } from "@/lib/routes";
+import { SITE_CONFIG } from "@/lib/site-config";
 
 // No animation library here any more. This component is in the site layout, so
 // whatever it imports is downloaded on every page: framer-motion's useScroll
 // and AnimatePresence cost about 40 kB gzip to do a background colour change
 // and a panel slide, both of which CSS does natively.
 
+// Same names and targets as the footer: Agency is the agency division
+// (/services), About is the brand story (/about).
 const NAV_LINKS = [
   { name: "Estates", href: "/listings" },
-  { name: "Services", href: "/services" },
+  { name: "Agency", href: "/services" },
   { name: "Journal", href: "/blog" },
-  { name: "Agency", href: "/about" },
+  { name: "About", href: "/about" },
   { name: "Concierge", href: "/contact" },
 ];
 
@@ -133,7 +136,7 @@ export default function Navbar() {
         </div>
 
         <p className="absolute bottom-12 left-12 text-sm font-bold uppercase tracking-widest text-black/60">
-          EST. 2024
+          EST. {SITE_CONFIG.foundedYear}
         </p>
       </div>
     </>

@@ -13,10 +13,15 @@ export const SITE_CONFIG = {
   name: "HighTunis",
   tagline: "Tunisia's Luxury",
   description: "Luxury stays, curated experiences, unforgettable moments.",
-  foundedYear: 2024,
+  foundedYear: 2022,
+  // One factual sentence about the business, word for word in the
+  // Organization JSON-LD (every page) and the About page's meta description,
+  // so search engines and AI assistants read the same claim everywhere.
+  summary:
+    "HighTunis is a Tunisia luxury travel concierge, founded in 2022 and based in Mahdia, that curates and books boutique hotels, dars and private villas across the country.",
   // Where the business is registered and operates from. Every page that
   // states the location reads this: the footer, About, the privacy and terms
-  // pages, the About share card, llms.txt and localBusinessSchema(). It is
+  // pages, the About share card, llms.txt and organizationSchema(). It is
   // deliberately the only place the city is written down, because the three
   // of them used to disagree.
   //
@@ -28,7 +33,7 @@ export const SITE_CONFIG = {
   },
   // No phone number has ever existed in this codebase. Set it to a real number
   // in full international format ("+216 71 000 000") and the contact page
-  // renders it as a tel: link and localBusinessSchema() starts emitting
+  // renders it as a tel: link and organizationSchema() starts emitting
   // `telephone`. Left null on purpose: a placeholder number on a luxury
   // concierge site is worse than no number.
   phone: null as string | null,
