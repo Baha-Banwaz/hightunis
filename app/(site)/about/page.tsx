@@ -122,13 +122,22 @@ export default async function AboutPage() {
 
             <dt className="md:col-span-4 text-[10px] font-bold uppercase tracking-[3px] text-white/60 pt-8 md:border-t border-white/20">How booking works</dt>
             <dd className="md:col-span-8 pt-3 md:pt-7 pb-8 border-b md:border-b-0 md:border-t border-white/20">
-              <ul className="space-y-3 list-disc pl-5 marker:text-white/40">
-                <li>You send us an enquiry.</li>
-                <li>We book directly with the property on your behalf and confirm back to you.</li>
-                <li>Airport transfers and a private driver are optional paid add-ons.</li>
-                <li>We need at least two days&apos; notice before arrival.</li>
-                <li>We can also arrange stays outside the listed collection.</li>
-              </ul>
+              <p className="mb-4">Two ways to book:</p>
+              <ol className="space-y-6 list-decimal pl-6 marker:text-white/50 marker:font-bold">
+                <li>
+                  <span className="text-white">Instantly online.</span> Many hotels can be booked straight away with
+                  the Book button on their page.
+                </li>
+                <li>
+                  <span className="text-white">Through us.</span> Send us an enquiry and we book directly with the
+                  property on your behalf, then confirm back to you.
+                  <ul className="mt-3 space-y-2 list-disc pl-5 marker:text-white/40 text-base md:text-lg">
+                    <li>Airport transfers and a private driver are optional paid add-ons.</li>
+                    <li>We need at least two days&apos; notice before arrival.</li>
+                    <li>We can also arrange stays outside the listed collection.</li>
+                  </ul>
+                </li>
+              </ol>
             </dd>
 
             <dt className="md:col-span-4 text-[10px] font-bold uppercase tracking-[3px] text-white/60 pt-8 md:border-t border-white/20">The properties</dt>
