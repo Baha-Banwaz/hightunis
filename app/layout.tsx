@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { SITE_URL, SITE_CONFIG } from "@/lib/site-config";
 import { OG_DEFAULTS, TWITTER_DEFAULTS } from "@/lib/og";
 import SiteAnalytics from "@/app/components/SiteAnalytics";
@@ -7,16 +7,21 @@ import { DOM_GUARD_SCRIPT } from "@/app/components/domGuard";
 import { JsonLd, organizationSchema } from "@/lib/structured-data";
 import "./globals.css";
 
-const dmSans = DM_Sans({
+// DM Sans, self-hosted (app/font-files/README.md). Loading it from Google Fonts
+// at build time failed some Vercel builds: Google sometimes answered with a
+// stylesheet Turbopack could not read ("next/font/google queries have exactly
+// one entry"). The file is the same font Google serves, as one variable file.
+const dmSans = localFont({
+  src: "./font-files/DMSans-variable.woff2",
+  // The site uses 400, 500, 600, 700 and 900; the variable file covers all.
+  weight: "100 1000",
+  style: "normal",
   variable: "--font-dm-sans",
-  subsets: ["latin"],
-  // The weights the site actually uses. 400 is the default for body copy with
-  // no weight class, 500/700/900 are used throughout, and 600 is used by the
-  // admin. 800 was requested and referenced nowhere.
-  weight: ["400", "500", "600", "700", "900"],
   // Fall back to the system stack while the webfont loads, then swap, rather
-  // than holding text invisible.
+  // than holding text invisible. Arial metrics are adjusted to DM Sans, as
+  // next/font/google did, so the swap does not shift the layout.
   display: "swap",
+  adjustFontFallback: "Arial",
 });
 
 export const metadata: Metadata = {
