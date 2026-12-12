@@ -61,7 +61,11 @@ export default function RootLayout({
 }>) {
   return (
     // suppressHydrationWarning: the intro's inline script sets data-intro on <html> before React hydrates
-    <html lang="en" className="scroll-smooth" suppressHydrationWarning>
+    // The font variable sits on <html>, not <body>: Tailwind defines
+    // --font-sans: var(--font-dm-sans) on :root, and a custom property that
+    // refers to one only defined lower down resolves to nothing there, which
+    // silently left the whole site on the system font.
+    <html lang="en" className={`${dmSans.variable} scroll-smooth`} suppressHydrationWarning>
       <head>
         {/* Before React: keeps a browser-translated page from crashing. See domGuard.ts. */}
         <script dangerouslySetInnerHTML={{ __html: DOM_GUARD_SCRIPT }} />
@@ -69,7 +73,7 @@ export default function RootLayout({
       {/* suppressHydrationWarning: browser extensions inject attributes into <body> before React hydrates */}
       <body
         suppressHydrationWarning
-        className={`${dmSans.variable} font-sans min-h-screen flex flex-col antialiased bg-white text-rich-black`}
+        className="font-sans min-h-screen flex flex-col antialiased bg-white text-rich-black"
       >
         {/* Who we are, on every page (pages add their own BreadcrumbList etc.) */}
         <JsonLd data={organizationSchema()} />
