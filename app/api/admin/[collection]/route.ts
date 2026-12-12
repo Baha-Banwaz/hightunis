@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
 import { parseAdminPayload, inquiryFilterSchema } from "@/lib/validation";
+import { notifyIndexNow, pageUrlsFor } from "@/lib/indexnow";
 import {
   ACTOR_ADMIN,
   canTransition,
@@ -349,6 +350,13 @@ async function isAuthenticated() {
   return verifySessionToken(token);
 }
 
+// After the response: tell IndexNow (Bing, Yandex & co.) which public pages
+// changed. Production only; a failure is logged and never reaches the admin.
+function pingSearchEngines(collection: string, rows: Record<string, unknown>[] | null) {
+  const urls = pageUrlsFor(collection, rows);
+  if (urls.length) after(() => notifyIndexNow(urls));
+}
+
 // Refresh the ISR-cached public pages that render this collection
 function revalidateCollection(collection: string) {
   switch (collection) {
@@ -463,6 +471,7 @@ export async function POST(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   revalidateCollection(collection);
+  pingSearchEngines(collection, data);
   return NextResponse.json(data);
 }
 
@@ -621,6 +630,7 @@ export async function PUT(
   }
 
   revalidateCollection(collection);
+  pingSearchEngines(collection, data);
   return NextResponse.json({ data, warnings });
 }
 
@@ -653,5 +663,7 @@ export async function DELETE(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   revalidateCollection(collection);
+  // A deleted page now answers 404; telling the engines drops it sooner.
+  pingSearchEngines(collection, data);
   return NextResponse.json(data);
 }

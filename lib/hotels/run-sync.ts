@@ -2,6 +2,8 @@
 // store, then every page that shows hotels is rebuilt.
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { notifyIndexNow, pageUrlsFor } from "../indexnow.ts";
 import { loadDestinations } from "../planner/data.ts";
 import { supabaseHotelStore } from "./store.ts";
 import { syncHotels, type SyncResult } from "./sync.ts";
@@ -14,5 +16,9 @@ export async function runHotelSync(): Promise<SyncResult> {
   revalidatePath("/listings");
   revalidatePath("/listings/[id]", "page");
   revalidatePath("/sitemap.xml");
+  // New stays have new pages: tell IndexNow after the response (production
+  // only). Runs from the cron and the admin's Sync now, both route handlers.
+  const urls = pageUrlsFor("hotels", result.addedSlugs.map((slug) => ({ slug })));
+  if (urls.length) after(() => notifyIndexNow(urls));
   return result;
 }

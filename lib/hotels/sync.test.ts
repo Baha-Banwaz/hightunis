@@ -61,6 +61,7 @@ test("a first sync adds every hotel with its details and a slug", async () => {
   const { store, db } = memoryStore([], ["four-seasons-hotel-tunis"]);
   const r = await syncHotels(DESTS, store, { apiKey: "k", fetchImpl, now: NOW, retryDelayScale: 0 });
   assert.deepEqual(r.added, ["Four Seasons Hotel Tunis", "Hasdrubal Prestige"]);
+  assert.deepEqual(r.addedSlugs, [db.get("lp1")!.slug, db.get("lp2")!.slug]);
   assert.equal(r.detailsFetched, 2);
   const fs = db.get("lp1")!;
   assert.equal(fs.slug, "four-seasons-hotel-tunis-gammarth", "an estate already has the plain slug");
