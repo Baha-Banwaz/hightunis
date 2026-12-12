@@ -11,7 +11,6 @@ import { LivePrice, LivePriceProvider } from "@/app/components/LivePrice";
 import HomeHero from "./HomeHero";
 import type { Metadata } from "next";
 import { OG_DEFAULTS } from "@/lib/og";
-import { JsonLd, localBusinessSchema } from "@/lib/structured-data";
 import HoverGallery from "@/app/components/HoverGallery";
 import { CaseStudies } from "@/app/components/CaseStudies";
 import { Faq } from "@/app/components/Faq";
@@ -39,7 +38,6 @@ export default async function Home() {
 
   return (
     <div className="bg-white min-h-screen">
-      <JsonLd data={localBusinessSchema()} />
 
       <HomeHero />
 

@@ -1,40 +1,38 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Breadcrumbs } from "@/app/components/Breadcrumbs";
 import { JsonLd, breadcrumbSchema } from "@/lib/structured-data";
 import type { Metadata } from "next";
-import { supabase } from "@/lib/supabase";
-import { logQueryError } from "@/lib/query-log";
 import { SITE_CONFIG } from "@/lib/site-config";
-import { Brand, brandSafe } from "@/app/components/Brand";
+import { collectionItems } from "@/lib/hotels/queries";
+import { Brand } from "@/app/components/Brand";
 
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "About",
-  description:
-    "Why HighTunis exists. Tunisia spent decades known for all-inclusive resorts while its finest estates stayed hidden. Founded 2024, based in Mahdia.",
+  description: SITE_CONFIG.summary,
+  openGraph: {
+    siteName: SITE_CONFIG.name,
+    type: "website",
+    url: "./",
+    description: SITE_CONFIG.summary,
+  },
 };
 
 const TRAIL = [{ name: "Home", href: "/" }, { name: "About", href: "/about" }];
 
+const SOCIAL_LINKS = [
+  { label: "Instagram", href: SITE_CONFIG.social.instagram },
+  { label: "TikTok", href: SITE_CONFIG.social.tiktok },
+  { label: "LinkedIn", href: SITE_CONFIG.social.linkedin },
+].filter((s) => s.href);
+
+// No people are named on this page: the business speaks as "our team".
 export default async function AboutPage() {
-  const { data: teamData, error: teamError } = await supabase
-    .from("team")
-    // Explicit columns: the anon role holds column-level SELECT grants, so
-    // select("*") would break as soon as a non-public column is added.
-    .select("id, name, role, photo_url, bio")
-    .order("order", { ascending: true });
-  // no created_at ordering — the live DB's testimonials table lacks that column
-  const { data: testimonialsData, error: testimonialsError } = await supabase
-    .from("testimonials")
-    .select("id, author, role, quote, photo_url")
-    .eq("published", true);
+  // The same list /listings shows, so the count always matches the collection.
+  const stays = (await collectionItems()).length;
 
-  logQueryError("team", teamError);
-  logQueryError("testimonials", testimonialsError);
-
-  const team = teamData || [];
-  const testimonials = testimonialsData || [];
   return (
     <div className="bg-black text-white min-h-screen pt-32 pb-24 overflow-hidden">
       <div className="max-w-[1600px] mx-auto px-6 lg:px-12">
@@ -94,53 +92,68 @@ export default async function AboutPage() {
 
         </div>
 
-        {/* Team Section */}
-        {team.length > 0 && (
-          <div className="mt-32 pt-16 border-t-2 border-white">
-            <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter mb-16">The Architecture<br />of <Brand />.</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-16">
-              {team.map((member: any) => (
-                <div key={member.id} className="flex flex-col">
-                   <div className="relative w-full aspect-square mb-6 bg-white/5 grayscale outline outline-1 outline-white/10 outline-offset-8 hover:grayscale-0 hover:outline-white/40 transition-all duration-700">
-                     {member.photo_url ? (
-                       <Image src={member.photo_url} alt={member.name} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover" />
-                     ) : (
-                       <div className="absolute inset-0 flex items-center justify-center text-white/20 font-black text-4xl uppercase">{member.name[0]}</div>
-                     )}
-                   </div>
-                   <h3 className="text-2xl font-black uppercase tracking-tighter">{member.name}</h3>
-                   <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-4 block mt-1">{member.role}</span>
-                   {member.bio && <p className="text-sm text-white/70 font-medium leading-[1.6]">{brandSafe(member.bio)}</p>}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* At a glance: plain facts, as text, for readers, search engines and AI assistants */}
+        <section aria-labelledby="at-a-glance" className="mt-32 pt-16 border-t-2 border-white">
+          <h2 id="at-a-glance" className="text-4xl md:text-6xl font-black uppercase tracking-tighter mb-16">
+            <Brand /> at a glance
+          </h2>
+          <dl className="grid grid-cols-1 md:grid-cols-12 gap-x-16 text-lg md:text-xl font-medium tracking-tight leading-[1.5] text-white/80">
+            <dt className="md:col-span-4 text-[10px] font-bold uppercase tracking-[3px] text-white/60 pt-8 md:border-t border-white/20">What we do</dt>
+            <dd className="md:col-span-8 pt-3 md:pt-7 pb-8 border-b md:border-b-0 md:border-t border-white/20">
+              A Tunisia luxury travel concierge and booking service, plus a hospitality marketing agency.
+            </dd>
 
-        {/* Testimonials */}
-        {testimonials.length > 0 && (
-          <div className="mt-32 pt-16 border-t-2 border-white pb-32">
-             <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter mb-16">Words from our<br />Partners.</h2>
-             <div className="grid grid-cols-1 md:grid-cols-2 gap-16">
-               {testimonials.map((t: any) => (
-                 <div key={t.id} className="bg-white/5 p-12 border border-white/10 hover:bg-white/10 transition-colors duration-500">
-                   <p className="text-xl md:text-2xl font-medium tracking-tight leading-[1.5] text-white/90 italic mb-10">"{brandSafe(t.quote)}"</p>
-                   <div className="flex items-center gap-4 border-t border-white/10 pt-6">
-                     {t.photo_url && (
-                        <div className="relative w-12 h-12 rounded-full overflow-hidden grayscale">
-                          <Image src={t.photo_url} alt={t.author} fill sizes="48px" className="object-cover" />
-                        </div>
-                     )}
-                     <div>
-                       <h4 className="text-lg font-black uppercase tracking-tighter">{t.author}</h4>
-                       {t.role && <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 block mt-1">{t.role}</span>}
-                     </div>
-                   </div>
-                 </div>
-               ))}
-             </div>
-          </div>
-        )}
+            <dt className="md:col-span-4 text-[10px] font-bold uppercase tracking-[3px] text-white/60 pt-8 md:border-t border-white/20">Founded and based</dt>
+            <dd className="md:col-span-8 pt-3 md:pt-7 pb-8 border-b md:border-b-0 md:border-t border-white/20">
+              Founded in {SITE_CONFIG.foundedYear}, based in {SITE_CONFIG.headquarters.line1}, {SITE_CONFIG.headquarters.line2}. We cover the whole of Tunisia.
+            </dd>
+
+            {stays > 0 && (
+              <>
+                <dt className="md:col-span-4 text-[10px] font-bold uppercase tracking-[3px] text-white/60 pt-8 md:border-t border-white/20">The collection</dt>
+                <dd className="md:col-span-8 pt-3 md:pt-7 pb-8 border-b md:border-b-0 md:border-t border-white/20">
+                  <Link href="/listings" className="border-b border-white/60 hover:text-white transition-colors">
+                    {stays.toLocaleString("en")} stays
+                  </Link>{" "}
+                  across the country: boutique hotels, dars and private villas.
+                </dd>
+              </>
+            )}
+
+            <dt className="md:col-span-4 text-[10px] font-bold uppercase tracking-[3px] text-white/60 pt-8 md:border-t border-white/20">How booking works</dt>
+            <dd className="md:col-span-8 pt-3 md:pt-7 pb-8 border-b md:border-b-0 md:border-t border-white/20">
+              <ul className="space-y-3 list-disc pl-5 marker:text-white/40">
+                <li>You send us an enquiry.</li>
+                <li>We book directly with the property on your behalf and confirm back to you.</li>
+                <li>Airport transfers and a private driver are optional paid add-ons.</li>
+                <li>We need at least two days&apos; notice before arrival.</li>
+                <li>We can also arrange stays outside the listed collection.</li>
+              </ul>
+            </dd>
+
+            <dt className="md:col-span-4 text-[10px] font-bold uppercase tracking-[3px] text-white/60 pt-8 md:border-t border-white/20">The properties</dt>
+            <dd className="md:col-span-8 pt-3 md:pt-7 pb-8 border-b md:border-b-0 md:border-t border-white/20">
+              Our team visits the properties we represent.
+            </dd>
+
+            <dt className="md:col-span-4 text-[10px] font-bold uppercase tracking-[3px] text-white/60 pt-8 md:border-t md:border-b border-white/20">Contact</dt>
+            <dd className="md:col-span-8 pt-3 md:pt-7 pb-8 md:border-t md:border-b border-white/20">
+              <a translate="no" href={`mailto:${SITE_CONFIG.emails.hello}`} className="border-b border-white/60 hover:text-white transition-colors">
+                {SITE_CONFIG.emails.hello}
+              </a>
+              <ul className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-sm font-bold uppercase tracking-widest">
+                {SOCIAL_LINKS.map(({ label, href }) => (
+                  <li key={label}>
+                    <a href={href} target="_blank" rel="noopener noreferrer" className="hover:text-white/50 transition-colors">
+                      {label}
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </dl>
+        </section>
 
       </div>
     </div>

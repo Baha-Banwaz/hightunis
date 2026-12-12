@@ -20,45 +20,38 @@ export function JsonLd({ data }: { data: object }) {
 }
 
 /**
- * TravelAgency, a schema.org subtype of LocalBusiness. Deliberately incomplete.
+ * The business itself, as a TravelAgency (a schema.org subtype of
+ * LocalBusiness). Rendered once, in the root layout, so it is on every page.
  *
- * The type is the more specific one because it is the accurate one: HighTunis
- * arranges stays with properties on a client's behalf rather than supplying
- * accommodation itself. LodgingBusiness or Hotel would have been a
- * misstatement of the role, and structured data is a claim made to search
- * engines in a machine-readable form, so a wrong type is a wrong claim.
+ * The type is the accurate one: HighTunis arranges stays with properties on a
+ * client's behalf rather than supplying accommodation itself, so
+ * LodgingBusiness or Hotel would be a wrong claim.
  *
- * TODO_CONTENT_NEEDED: registered legal entity name, for `legalName`.
- * TODO_CONTENT_NEEDED: street address and postcode in Mahdia, for
- *   `address.streetAddress` and `postalCode`. NOT emitted until supplied:
- *   an invented address is the one error here that cannot be quietly undone.
- * TODO_CONTENT_NEEDED: telephone number, for `telephone`. The site publishes
- *   none anywhere.
- * TODO_CONTENT_NEEDED: opening hours, for `openingHoursSpecification`.
- * TODO_CONTENT_NEEDED: geo coordinates, for `geo`.
- * TODO_CONTENT_NEEDED: confirmation that hello@hightunis.com is monitored,
- *   before `email` is trusted by anyone acting on it.
+ * Deliberately absent: founder, employee (no person is named anywhere on the
+ * site), aggregateRating and review (we collect no reviews of our own).
+ *
+ * TODO_CONTENT_NEEDED, not emitted until supplied (an invented value is worse
+ * than none, because search engines publish it): legalName, the street
+ * address and postcode in Mahdia, telephone, openingHoursSpecification, geo.
  */
-export function localBusinessSchema() {
+export function organizationSchema() {
   return {
     "@context": "https://schema.org",
     "@type": "TravelAgency",
     "@id": `${SITE_URL}/#business`,
     name: SITE_CONFIG.name,
-    description: SITE_CONFIG.description,
     url: SITE_URL,
+    logo: `${SITE_URL}/icons/icon-512.png`,
     email: SITE_CONFIG.emails.hello,
     foundingDate: String(SITE_CONFIG.foundedYear),
-    image: `${SITE_URL}/og.jpg`,
-    logo: `${SITE_URL}/icons/icon-512.png`,
-    sameAs: [SITE_CONFIG.social.instagram, SITE_CONFIG.social.tiktok, SITE_CONFIG.social.linkedin],
-    // Only the country and region are asserted, because only those are known.
     address: {
       "@type": "PostalAddress",
       addressLocality: SITE_CONFIG.headquarters.line1,
       addressCountry: "TN",
     },
     areaServed: { "@type": "Country", name: "Tunisia" },
+    sameAs: [SITE_CONFIG.social.instagram, SITE_CONFIG.social.tiktok, SITE_CONFIG.social.linkedin],
+    description: SITE_CONFIG.summary,
   };
 }
 
