@@ -6,6 +6,7 @@ import { cache } from "react";
 import { supabase } from "@/lib/supabase";
 import { logQueryError } from "@/lib/query-log";
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
+import { placeLine } from "@/lib/hotels/place";
 
 const CARD_COLUMNS =
   "id, liteapi_id, slug, name, city, destination_slug, stars, rating, review_count, photos, featured, featured_order";
@@ -95,7 +96,7 @@ function hotelItem(h: HotelRow): CollectionItem {
     key: `hotel:${h.id}`,
     slug: h.slug,
     title: h.name,
-    location: h.city && !destination.includes(h.city) ? `${h.city}, ${destination}` : destination,
+    location: placeLine(h.city, destination),
     badge: starsLabel(h.stars),
     tab: destination,
     images: (h.photos ?? []).slice(0, CARD_PHOTOS),

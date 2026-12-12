@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ExternalLink, RefreshCw, Star } from "lucide-react";
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
+import { placeLine } from "@/lib/hotels/place";
 
 const placeName = (slug: string) => DESTINATION_SEED.find((d) => d.slug === slug)?.name ?? slug;
 const oneDecimal = (v: number | string | null) => (v === null || v === "" || Number.isNaN(Number(v)) ? "–" : Number(v).toFixed(1));
@@ -257,7 +258,7 @@ export default function AdminHotels() {
                             <ExternalLink size={12} aria-hidden />
                           </a>
                           <p className="text-[11px] font-semibold text-black/50">
-                            {`${h.city ?? ""}${h.city ? " · " : ""}${placeName(h.destination_slug)}`}
+                            {placeLine(h.city, placeName(h.destination_slug))}
                           </p>
                         </div>
                       </div>
