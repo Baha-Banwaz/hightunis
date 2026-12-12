@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ExternalLink, RefreshCw, Star } from "lucide-react";
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
@@ -90,7 +90,8 @@ export default function AdminHotels() {
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [liteapi, setLiteapi] = useState<LiteapiMode | null>(null);
-  const [prices, setPrices] = useState<Record<string, number | null>>({});
+  // null: no rooms that night; "failed": Nuitee didn't answer.
+  const [prices, setPrices] = useState<Record<string, number | null | "failed">>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -151,16 +152,22 @@ export default function AdminHotels() {
     .filter((h) => h.in_feed && !h.hidden && h.kind !== "home" && !(h.liteapi_id in prices))
     .map((h) => h.liteapi_id)
     .join(",");
+  // Each stay is asked for once, even while its answer is still on the way.
+  const asked = useRef(new Set<string>());
   useEffect(() => {
-    if (!wanted) return;
-    const ids = wanted.split(",");
+    const ids = wanted ? wanted.split(",").filter((id) => !asked.current.has(id)) : [];
+    if (ids.length === 0) return;
+    for (const id of ids) asked.current.add(id);
     for (let i = 0; i < ids.length; i += 30) {
       const batch = ids.slice(i, i + 30);
       fetch(`/api/hotels/prices?ids=${batch.join(",")}`, { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : { prices: {} }))
-        .catch(() => ({ prices: {} }))
-        .then((body: { prices?: Record<string, number | null> }) =>
-          setPrices((prev) => ({ ...prev, ...Object.fromEntries(batch.map((id) => [id, body.prices?.[id] ?? null])) })),
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .then((body: { prices?: Record<string, number | null> } | null) =>
+          setPrices((prev) => ({
+            ...prev,
+            ...Object.fromEntries(batch.map((id) => [id, body ? (body.prices?.[id] ?? null) : "failed"])),
+          })),
         );
     }
   }, [wanted]);
@@ -404,9 +411,11 @@ export default function AdminHotels() {
                           ? "On request"
                           : price === undefined
                             ? "…"
-                            : price === null
-                              ? "No rooms"
-                              : `€${Math.round(price)}`}
+                            : price === "failed"
+                              ? "Unavailable"
+                              : price === null
+                                ? "No rooms"
+                                : `€${Math.round(price)}`}
                     </td>
                     <td className="px-4 py-3">
                       <span

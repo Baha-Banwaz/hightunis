@@ -45,7 +45,7 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
           </div>
           <div className="flex flex-col items-start md:items-end gap-2 shrink-0">
             <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[3px]">
-              <Star size={14} aria-hidden className="fill-black" />
+              {hotel.kind === "hotel" && <Star size={14} aria-hidden className="fill-black" />}
               {stayBadge(hotel)}
             </span>
             {rating && (

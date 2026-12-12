@@ -104,7 +104,7 @@ export function LivePrice({ hotelId }: { hotelId: string }) {
           request(hotelId);
         }
       },
-      { rootMargin: "400px 0px" },
+      { rootMargin: "600px 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
