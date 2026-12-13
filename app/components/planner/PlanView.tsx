@@ -471,7 +471,10 @@ function DayCard({
 }) {
   // The <li> never moves, and is what is watched: watching the moving card
   // made it flicker at the edge, its own movement pushing it in and out.
-  // Not once: leaving the view resets it, so it rises again on the way back.
+  // Once: a card that has risen stays. Hiding cards again as they left the
+  // view made every scroll through a long plan re-run their animations
+  // (React renders and per-frame style work for each card and row), which
+  // was the planner's lag, and scrolling back showed blank gaps.
   const ref = useRef<HTMLLIElement>(null);
   const [reveal, setReveal] = useState({ inView: false, delay: 0 });
   useEffect(() => {
@@ -479,8 +482,8 @@ function DayCard({
     if (!el) return;
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (!entry) return;
-        if (!entry.isIntersecting) return setReveal((r) => (r.inView ? { inView: false, delay: 0 } : r));
+        if (!entry?.isIntersecting) return;
+        io.disconnect();
         // Cards that come into view together rise one after another, from
         // the first day down; a card scrolled to on its own starts at once.
         const now = performance.now();
