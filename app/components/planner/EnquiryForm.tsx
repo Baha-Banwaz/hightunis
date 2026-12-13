@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
-import { TRANSPORT_ADD_ONS, type TransferLine, type TransportAddOn } from "@/lib/planner/types";
+import { TRANSPORT_ADD_ONS, type ExperienceLine, type TransferLine, type TransportAddOn } from "@/lib/planner/types";
 import { shortDate } from "./PlanView";
 import { brandSafe } from "@/app/components/Brand";
 
@@ -15,19 +15,22 @@ const labelClass = "block text-[13px] font-semibold text-black/60 mb-1.5 px-1";
  * "Request this plan": name, email, phone, notes and consent. The plan is
  * not sent from here; the server attaches the last plan it priced for this
  * session. The transport add-ons chosen on the day cards are sent with it,
- * to be quoted by hand, and so are the plan's drives the guest switched off.
+ * to be quoted by hand, and so are the plan's drives the guest switched off
+ * and the experiences they removed.
  */
 export default function EnquiryForm({
   sessionId,
   hasPartnerLinks,
   addOns = [],
   removedTransfers = [],
+  removedExperiences = [],
   onCancel,
 }: {
   sessionId: string;
   hasPartnerLinks: boolean;
   addOns?: TransportAddOn[];
   removedTransfers?: TransferLine[];
+  removedExperiences?: ExperienceLine[];
   onCancel: () => void;
 }) {
   const id = useId();
@@ -64,6 +67,7 @@ export default function EnquiryForm({
           notes: form.notes || undefined,
           addOns: addOns.length ? addOns : undefined,
           removedTransfers: removedTransfers.length ? removedTransfers.map((t) => t.ref) : undefined,
+          removedExperiences: removedExperiences.length ? removedExperiences.map((e) => e.ref) : undefined,
           consent: true,
           company,
         }),
@@ -119,6 +123,20 @@ export default function EnquiryForm({
                   <span className="text-black/55 whitespace-nowrap">price on request</span>
                 </li>
               ))}
+          </ul>
+        </div>
+      )}
+
+      {removedExperiences.length > 0 && (
+        <div className="mt-4 rounded-[18px] bg-[#f5f5f7] px-4 py-3">
+          <p className="text-[13px] font-semibold text-black/60">Experiences you removed</p>
+          <ul className="mt-2 text-sm space-y-1">
+            {removedExperiences.map((e) => (
+              <li key={e.ref} className="line-through decoration-black/40">
+                {e.date ? `${shortDate(e.date)} · ` : ""}
+                {e.title}
+              </li>
+            ))}
           </ul>
         </div>
       )}

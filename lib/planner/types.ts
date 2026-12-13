@@ -23,6 +23,11 @@ export type StayLine = {
   rating: number | null;
   reviews: number | null;
   stars: number | null;
+  /**
+   * The room the price is for, as the booking page names it, so the guest
+   * picks the same one there. Missing in plans saved before it was kept.
+   */
+  room?: string | null;
   board: string | null;
   refundable: boolean | null;
   checkin: string;

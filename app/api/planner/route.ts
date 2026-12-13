@@ -35,6 +35,13 @@ const TURNS_PER_SESSION = 25;
 const bodySchema = z.object({
   sessionId: z.string().uuid().optional(),
   message: z.string().trim().min(1, "Tell us a little about your trip").max(2000, "Please keep it under 2,000 characters"),
+  /** Refs the guest took off the latest plan's cards; only refs the tools returned are used. */
+  removed: z
+    .object({
+      experiences: z.array(z.string().max(200)).max(30).default([]),
+      transfers: z.array(z.string().max(200)).max(20).default([]),
+    })
+    .optional(),
 });
 
 const tooMany = (retryAfterSeconds: number) =>
@@ -89,7 +96,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
   }
-  const { message } = parsed.data;
+  const { message, removed } = parsed.data;
 
   const ipHash = hashIp(ip);
   let sessionId = parsed.data.sessionId;
@@ -136,6 +143,7 @@ export async function POST(req: Request) {
           sessionId: id,
           history,
           guestMessage: message,
+          removed,
           destinations,
           send,
           signal: req.signal,

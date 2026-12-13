@@ -145,6 +145,7 @@ export function repricePlan(
         rating: null,
         reviews: null,
         stars: null,
+        room: null,
         board: null,
         refundable: null,
         checkin: item.checkin,
@@ -166,6 +167,7 @@ export function repricePlan(
         rating: item.rating,
         reviews: item.reviews,
         stars: item.stars,
+        room: item.room ?? null,
         board: item.board,
         refundable: item.refundable,
         checkin: item.checkin,
@@ -286,7 +288,7 @@ export function planSummaryText(plan: Plan): string {
     lines.push("", "STAYS");
     for (const s of plan.stays) {
       lines.push(
-        `- ${s.name}, ${s.destination}, ${s.checkin} to ${s.checkout} (${s.nights} nights): ${eur(s.totalEur)}` +
+        `- ${s.name}${s.room ? ` (${s.room}${s.board ? `, ${s.board}` : ""})` : ""}, ${s.destination}, ${s.checkin} to ${s.checkout} (${s.nights} nights): ${eur(s.totalEur)}` +
           `${s.payLocallyEur ? ` + ${eur(s.payLocallyEur)} paid locally` : ""}` +
           `${s.refundable === false ? ", non-refundable" : ""} [${s.kind === "partner" ? "partner stay" : "LiteAPI hotel"}; ${how(s.bookedBy)}; ${s.ref}]`,
       );
@@ -331,6 +333,18 @@ export function addOnsText(addOns: TransportAddOn[] | undefined): string {
     .sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind))
     .map((a) => `- ${a.date}: ${TRANSPORT_ADD_ONS[a.kind]}`);
   return ["TRANSPORT ADD-ONS (price on request)", ...lines].join("\n");
+}
+
+/**
+ * The plan's experiences the guest removed on the day cards, as a block for
+ * the inquiry text. Refs are matched against the stored plan. Empty when
+ * there are none.
+ */
+export function removedExperiencesText(plan: Plan, refs: string[] | undefined): string {
+  if (!refs?.length) return "";
+  const wanted = new Set(refs);
+  const lines = plan.experiences.filter((e) => wanted.has(e.ref)).map((e) => `- ${e.date ?? "no date"}: ${e.title}`);
+  return lines.length ? ["EXPERIENCES THE GUEST REMOVED", ...lines].join("\n") : "";
 }
 
 /**

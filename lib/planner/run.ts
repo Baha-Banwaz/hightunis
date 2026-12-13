@@ -4,7 +4,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Destination, PlannerEvent } from "./types.ts";
 import { ledgerFromMessages } from "./ledger.ts";
-import { CONCIERGE_PROMPT, destinationsPrompt, turnContext } from "./prompt.ts";
+import { CONCIERGE_PROMPT, destinationsPrompt, removedItemsNote, turnContext, type RemovedItems } from "./prompt.ts";
 import { executeTool, PLANNER_TOOLS, toolLabel, type ToolOutcome } from "./tools.ts";
 import { appendMessage, type StoredMessage } from "./session.ts";
 import { AI_GATEWAY_BASE_URL, plannerModel, type PlannerModel } from "./model.ts";
@@ -28,6 +28,8 @@ export type RunTurnInput = {
   sessionId: string;
   history: StoredMessage[];
   guestMessage: string;
+  /** What the guest removed from the latest plan's cards since their last message. */
+  removed?: RemovedItems;
   destinations: Destination[];
   send: (event: PlannerEvent) => void;
   signal: AbortSignal;
@@ -137,17 +139,20 @@ async function runTurn(input: RunTurnInput, usage: TurnUsage): Promise<void> {
 
   const now = new Date();
   const today = now.toLocaleDateString("en-CA", { timeZone: "Africa/Tunis" });
+  // Everything the tools returned so far; the guest's message adds nothing to it.
+  const ledger = ledgerFromMessages(input.history);
+  const removedNote = removedItemsNote(input.removed, ledger);
   const guestTurn: StoredMessage = {
     role: "user",
     content: [
       { type: "text", text: turnContext(now) },
+      ...(removedNote ? [{ type: "text" as const, text: removedNote }] : []),
       { type: "text", text: input.guestMessage },
     ],
   };
   await append(sessionId, { ...guestTurn, isGuestTurn: true });
 
   const messages = [...input.history, guestTurn] as BetaMessageParam[];
-  const ledger = ledgerFromMessages(messages);
   let toolCalls = 0;
 
   for (let round = 0; round < LIMITS.maxRounds; round++) {

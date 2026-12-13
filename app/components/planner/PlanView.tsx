@@ -11,8 +11,10 @@ import {
   Moon,
   PlaneLanding,
   PlaneTakeoff,
+  Plus,
   Star,
   Ticket,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -142,7 +144,8 @@ function Price({ amount, note }: { amount: React.ReactNode; note?: React.ReactNo
 
 type DayItem =
   | { kind: "transfer"; transfer: TransferLine }
-  | { kind: "experience"; experience: ExperienceLine }
+  /** removed: the guest took it off the plan; it stays in place, to be added back. */
+  | { kind: "experience"; experience: ExperienceLine; removed: boolean }
   /** The stay in full, on its first day in the plan. */
   | { kind: "checkin"; stay: StayLine }
   /** Later nights of the same stay: just the name. */
@@ -174,7 +177,12 @@ type DayCardData = {
  * of the checkout date, a "Departure" card is added for it. Items whose date
  * matches no card are returned separately.
  */
-function dayCards(plan: Plan, removed: ReadonlySet<string>): { cards: DayCardData[]; unplaced: DayItem[] } {
+function dayCards(
+  plan: Plan,
+  removed: ReadonlySet<string>,
+  removedExperiences: ReadonlySet<string>,
+): { cards: DayCardData[]; unplaced: DayItem[] } {
+  const experience = (e: ExperienceLine): DayItem => ({ kind: "experience", experience: e, removed: removedExperiences.has(e.ref) });
   const days: (PlanDay & { number: number | null })[] = plan.days.map((d, i) => ({ ...d, number: i + 1 }));
   const lastStay = plan.stays[plan.stays.length - 1];
   const addedDeparture = !days.some((d) => d.date === plan.checkout);
@@ -189,7 +197,7 @@ function dayCards(plan: Plan, removed: ReadonlySet<string>): { cards: DayCardDat
     const transfers = plan.transfers.filter((t) => t.date === d.date);
     const items: DayItem[] = [
       ...transfers.filter((t) => !removed.has(t.ref)).map((transfer) => ({ kind: "transfer" as const, transfer })),
-      ...plan.experiences.filter((e) => e.date === d.date).map((experience) => ({ kind: "experience" as const, experience })),
+      ...plan.experiences.filter((e) => e.date === d.date).map(experience),
     ];
     const stay = stayOn(d.date);
     if (stay) {
@@ -209,7 +217,7 @@ function dayCards(plan: Plan, removed: ReadonlySet<string>): { cards: DayCardDat
     if (!first && !last && transfers.length === 0) addOnKinds.push("private_driver");
 
     // The day's tour first: the hotel photo repeats on every night of a stay.
-    const tourPhoto = items.flatMap((x) => (x.kind === "experience" && x.experience.photo ? [x.experience.photo] : []))[0];
+    const tourPhoto = items.flatMap((x) => (x.kind === "experience" && !x.removed && x.experience.photo ? [x.experience.photo] : []))[0];
     const photo = tourPhoto ?? stay?.photo ?? (i === days.length - 1 ? lastStay?.photo : null) ?? null;
 
     return { key: `${d.date}-${i}`, number: d.number, date: d.date, title: d.title, location: d.location, activities: d.activities.slice(0, 3), items, photo, addOnKinds, transfers };
@@ -217,7 +225,7 @@ function dayCards(plan: Plan, removed: ReadonlySet<string>): { cards: DayCardDat
 
   const unplaced: DayItem[] = [
     ...plan.transfers.filter((t) => !t.date || !dates.has(t.date)).map((transfer) => ({ kind: "transfer" as const, transfer })),
-    ...plan.experiences.filter((e) => !e.date || !dates.has(e.date)).map((experience) => ({ kind: "experience" as const, experience })),
+    ...plan.experiences.filter((e) => !e.date || !dates.has(e.date)).map(experience),
     ...plan.stays.filter((s) => !shown.has(s.ref)).map((stay) => ({ kind: "checkin" as const, stay })),
   ];
   return { cards, unplaced };
@@ -243,10 +251,38 @@ const photoIn = {
   shown: { scale: 1, transition: { duration: 0.9, ease: EASE } },
 };
 
+/** An experience the guest took off the plan: its name, struck through, and a way back. */
+function RemovedExperienceRow({ experience, onToggle }: { experience: ExperienceLine; onToggle?: (ref: string) => void }) {
+  return (
+    <motion.li variants={rowIn} className={`${SEPARATOR} flex flex-wrap items-center gap-x-3.5 gap-y-2 px-3.5 py-3 md:px-4`}>
+      <span className="w-9 h-9 rounded-[10px] bg-black/[0.04] flex items-center justify-center shrink-0 text-black/35">
+        <Ticket size={18} strokeWidth={2} aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1 basis-[180px]">
+        <p className="text-[15px] leading-snug text-black/45 line-through decoration-black/30">{experience.title}</p>
+        <p className="mt-0.5 text-[13px] leading-snug text-black/45">Removed from your plan</p>
+      </div>
+      {onToggle && (
+        <button
+          type="button"
+          onClick={() => onToggle(experience.ref)}
+          className={`ml-auto inline-flex items-center gap-1 h-9 rounded-full bg-white px-4 text-[14px] font-semibold ${BLUE} shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-[#1f4fd1] hover:text-white transition-colors focus-visible:!rounded-full`}
+        >
+          <Plus size={15} strokeWidth={2.25} aria-hidden="true" />
+          Add back <span className="sr-only">{experience.title}</span>
+        </button>
+      )}
+    </motion.li>
+  );
+}
+
 /** One row inside a day: an icon, what it is, a few facts, and its price or Book. */
-function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
+function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: number; onToggleExperience?: (ref: string) => void }) {
+  if (item.kind === "experience" && item.removed) return <RemovedExperienceRow experience={item.experience} onToggle={onToggleExperience} />;
   let icon: LucideIcon;
   let title: React.ReactNode;
+  /** A second line under the title: the room a hotel price is for. */
+  let subtitle: React.ReactNode = null;
   let facts: React.ReactNode[] = [];
   let side: React.ReactNode = null;
 
@@ -295,6 +331,17 @@ function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
             />
           )}
           <BookingTag bookedBy={e.bookedBy} url={e.url} name={e.title} />
+          {onToggleExperience && (
+            <button
+              type="button"
+              onClick={() => onToggleExperience(e.ref)}
+              aria-label={`Remove ${e.title} from your plan`}
+              title="Remove from your plan"
+              className="w-9 h-9 rounded-full bg-black/[0.05] flex items-center justify-center text-black/55 hover:bg-black/[0.1] hover:text-black transition-colors focus-visible:!rounded-full"
+            >
+              <X size={16} strokeWidth={2.25} aria-hidden="true" />
+            </button>
+          )}
         </>
       );
       break;
@@ -303,6 +350,8 @@ function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
       const s = item.stay;
       icon = BedDouble;
       title = s.name;
+      // The booking page lists every room; the price here is for this one.
+      subtitle = s.room ? brandSafe(s.room) : null;
       facts = [
         `${s.nights} night${s.nights === 1 ? "" : "s"}`,
         s.board,
@@ -346,6 +395,7 @@ function ItemRow({ item, guests }: { item: DayItem; guests: number }) {
       <Tile icon={icon} />
       <div className="min-w-0 flex-1 basis-[180px]">
         <p className="text-[15px] font-semibold leading-snug tracking-[-0.01em]">{title}</p>
+        {subtitle && <p className="mt-0.5 text-[13px] leading-snug text-black/75">{subtitle}</p>}
         <Facts>{facts}</Facts>
       </div>
       {side && <div className="flex items-center gap-3 ml-auto">{side}</div>}
@@ -405,6 +455,7 @@ function DayCard({
   revealClockRef,
   removedTransfers,
   onToggleTransfer,
+  onToggleExperience,
   guests,
 }: {
   day: DayCardData;
@@ -416,6 +467,7 @@ function DayCard({
   revealClockRef: React.RefObject<number>;
   removedTransfers: ReadonlySet<string>;
   onToggleTransfer?: (ref: string) => void;
+  onToggleExperience?: (ref: string) => void;
 }) {
   // The <li> never moves, and is what is watched: watching the moving card
   // made it flicker at the edge, its own movement pushing it in and out.
@@ -488,7 +540,12 @@ function DayCard({
           {day.items.length > 0 && (
             <ul className={GROUP}>
               {day.items.map((item) => (
-                <ItemRow key={`${item.kind}-${"stay" in item ? item.stay.ref : item.kind === "transfer" ? item.transfer.ref : item.experience.ref}`} item={item} guests={guests} />
+                <ItemRow
+                  key={`${item.kind}-${"stay" in item ? item.stay.ref : item.kind === "transfer" ? item.transfer.ref : item.experience.ref}`}
+                  item={item}
+                  guests={guests}
+                  onToggleExperience={onToggleExperience}
+                />
               ))}
             </ul>
           )}
@@ -552,6 +609,10 @@ export default function PlanView({
   onToggleAddOn,
   removedTransfers = [],
   onToggleTransfer,
+  removedExperiences = [],
+  onToggleExperience,
+  onAddExperiences,
+  addDisabled = false,
 }: {
   plan: Plan;
   onRequest?: () => void;
@@ -561,24 +622,36 @@ export default function PlanView({
   /** Refs of the plan's drives the guest switched off; toggles show only with onToggleTransfer. */
   removedTransfers?: string[];
   onToggleTransfer?: (ref: string) => void;
+  /** Refs of the plan's experiences the guest removed; remove buttons show only with onToggleExperience. */
+  removedExperiences?: string[];
+  onToggleExperience?: (ref: string) => void;
+  /** Asks the concierge for more experiences; the card shows only with it. */
+  onAddExperiences?: () => void;
+  /** While the concierge is replying. */
+  addDisabled?: boolean;
 }) {
   const reduceMotion = useReducedMotion() ?? false;
   const revealClockRef = useRef(0);
   const removed = new Set(removedTransfers);
+  const removedExp = new Set(removedExperiences);
   const kept = plan.transfers.filter((t) => !removed.has(t.ref));
-  // Drives the guest switched off come out of the totals too.
+  // Drives switched off and experiences removed come out of the totals too.
+  const cents = (n: number) => Math.round(n * 100) / 100;
   const removedEur = plan.transfers.filter((t) => removed.has(t.ref)).reduce((sum, t) => sum + (t.totalEur ?? 0), 0);
+  const removedExpEur = plan.experiences.filter((e) => removedExp.has(e.ref)).reduce((sum, e) => sum + e.totalEur, 0);
   const totals = {
     ...plan.totals,
-    transfersEur: plan.totals.transfersEur - removedEur,
-    totalEur: plan.totals.totalEur - removedEur,
-    hightunisEur: plan.totals.hightunisEur - removedEur,
+    transfersEur: cents(plan.totals.transfersEur - removedEur),
+    experiencesEur: cents(plan.totals.experiencesEur - removedExpEur),
+    totalEur: cents(plan.totals.totalEur - removedEur - removedExpEur),
+    hightunisEur: cents(plan.totals.hightunisEur - removedEur),
+    partnerLinksEur: cents(plan.totals.partnerLinksEur - removedExpEur),
   };
   // Counted from the lines, so plans saved before onRequestCount still work.
   const pendingCount = kept.filter((t) => t.totalEur === null).length;
   const travellers = plan.adults + plan.childrenAges.length;
   const sortedAddOns = [...addOns].sort((a, b) => a.date.localeCompare(b.date));
-  const { cards, unplaced } = dayCards(plan, removed);
+  const { cards, unplaced } = dayCards(plan, removed, removedExp);
   return (
     <div className={`mt-5 rounded-[32px] ${GROUND} p-2 md:p-2.5 flex flex-col gap-2 md:gap-2.5`}>
       <div className="px-4 pt-4 pb-3 md:px-6 md:pt-6 md:pb-4">
@@ -601,11 +674,30 @@ export default function PlanView({
               revealClockRef={revealClockRef}
               removedTransfers={removed}
               onToggleTransfer={onToggleTransfer}
+              onToggleExperience={onToggleExperience}
               guests={travellers}
             />
           ))}
         </ol>
       </section>
+
+      {onAddExperiences && (
+        <section className="rounded-[24px] bg-white p-5 md:p-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <div className="min-w-0 flex-1 basis-[240px]">
+            <h3 className="text-[19px] font-semibold tracking-[-0.02em]">Want more to do?</h3>
+            <p className="mt-1 text-[15px] leading-relaxed text-black/60">The concierge can add more experiences to your days and keep the rest of your plan.</p>
+          </div>
+          <button
+            type="button"
+            onClick={onAddExperiences}
+            disabled={addDisabled}
+            className={`inline-flex items-center gap-1.5 h-11 rounded-full ${GROUND} px-5 text-[15px] font-semibold ${BLUE} hover:bg-[#1f4fd1] hover:text-white disabled:opacity-50 disabled:pointer-events-none transition-colors focus-visible:!rounded-full`}
+          >
+            <Plus size={17} strokeWidth={2.25} aria-hidden="true" />
+            Add more experiences
+          </button>
+        </section>
+      )}
 
       {unplaced.length > 0 && (
         <Card title="Also in your plan">
@@ -617,7 +709,7 @@ export default function PlanView({
             className={`mt-4 ${GROUP}`}
           >
             {unplaced.map((item, i) => (
-              <ItemRow key={i} item={item} guests={travellers} />
+              <ItemRow key={i} item={item} guests={travellers} onToggleExperience={onToggleExperience} />
             ))}
           </motion.ul>
         </Card>
@@ -671,6 +763,8 @@ export default function PlanView({
               sortedAddOns.length > 0 && "Transport add-ons are quoted by HighTunis too.",
               totals.payLocallyEur > 0 && `Plus ${eur(totals.payLocallyEur)} in local taxes paid at the hotels.`,
               totals.partnerLinksEur > 0 && `Items marked Book (${eur(totals.partnerLinksEur)}) are booked and paid directly with our partners.`,
+              totals.partnerLinksEur > 0 &&
+                "On a partner's page, choose the room named in your plan for the same price; the page may show it in your own currency.",
               totals.hightunisEur > 0 &&
                 `HighTunis arranges ${totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability and price with you before anything is booked.`,
               "Prices are indicative until confirmed.",

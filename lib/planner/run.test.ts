@@ -450,3 +450,57 @@ test("the model's own slips are dropped and refunded, and submit_plan is never b
   assert.ok(events.some((e) => e.type === "plan"), "submit_plan runs although the search limit was reached");
   assert.ok(!events.some((e) => e.type === "error"));
 });
+
+test("what the guest removed on the cards is told to the model with their next message", async (t) => {
+  const realFetch = globalThis.fetch;
+  const bodies: any[] = [];
+  globalThis.fetch = (async (input: any, init: any) => {
+    const url = typeof input === "string" ? input : (input.url ?? String(input));
+    if (!url.includes("api.anthropic.com")) throw new TypeError("unexpected fetch " + url);
+    bodies.push(JSON.parse(init.body));
+    return message([{ type: "text", text: "Done: the Kairouan day is out." }], "end_turn");
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  t.mock.method(console, "info", () => {});
+  const experience = { kind: "experience", ref: "exp:K1", title: "Kairouan day trip", destination: "hammamet", fromPriceEur: 70, rating: 4.8, reviews: 90, duration: "10 h", photo: null, url: "https://www.viator.com/k" };
+  const history = [
+    { role: "user" as const, content: [{ type: "text", text: "Two weeks in Hammamet" }] },
+    { role: "assistant" as const, content: [{ type: "tool_use", id: "toolu_x", name: "search_experiences", input: { destination: "hammamet", interests: ["history"] } }] },
+    { role: "user" as const, content: [{ type: "tool_result", tool_use_id: "toolu_x", content: JSON.stringify({ results: [experience] }) }] },
+    { role: "assistant" as const, content: [{ type: "text", text: "Here is your plan." }] },
+  ];
+  const saved: any[] = [];
+  const run = (removed?: { experiences?: string[]; transfers?: string[] }) =>
+    runPlannerTurn({
+      sessionId: "11111111-2222-4333-8444-888888888888",
+      history,
+      guestMessage: "Make day 3 quieter",
+      removed,
+      destinations: DESTINATION_SEED,
+      send: () => {},
+      signal: new AbortController().signal,
+      append: async (_id: string, m: any) => {
+        saved.push(m);
+      },
+      env: { ANTHROPIC_API_KEY: "sk-test" },
+    });
+
+  await run({ experiences: ["exp:K1", "exp:invented"], transfers: [] });
+  const turn = bodies[0].messages.at(-1).content;
+  assert.equal(turn.length, 3, "date, the removal note, then the guest's words");
+  assert.match(turn[0].text, /^\[Context from HighTunis, not from the guest: today is/);
+  assert.equal(
+    turn[1].text,
+    '[Context from HighTunis, not from the guest: on the plan, the guest removed the experience "Kairouan day trip" (exp:K1).]',
+  );
+  assert.equal(turn[2].text, "Make day 3 quieter");
+  assert.deepEqual(saved[0].content, turn, "stored as sent, so later turns keep the context");
+
+  // Nothing removed, or only refs the tools never returned: no note.
+  await run(undefined);
+  await run({ experiences: ["exp:invented"] });
+  assert.equal(bodies[1].messages.at(-1).content.length, 2);
+  assert.equal(bodies[2].messages.at(-1).content.length, 2);
+});
