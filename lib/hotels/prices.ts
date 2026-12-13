@@ -195,9 +195,10 @@ export type HotelRates = {
 
 const MAX_OFFERS = 6;
 
-export function parseHotelRates(json: unknown, hotelId: string): HotelOffer[] {
+/** Every offer for the hotel in a /hotels/rates answer, with its offer id. */
+function roomTypeOffers(json: unknown, hotelId: string): (HotelOffer & { offerId: string | null })[] {
   const entry = arr(obj(json)?.data).map(obj).find((e) => str(e?.hotelId) === hotelId);
-  const offers: HotelOffer[] = [];
+  const offers: (HotelOffer & { offerId: string | null })[] = [];
   for (const rt of arr(entry?.roomTypes)) {
     const roomType = obj(rt);
     if (!roomType) continue;
@@ -221,6 +222,7 @@ export function parseHotelRates(json: unknown, hotelId: string): HotelOffer[] {
       .sort();
     const first = rates[0]!;
     offers.push({
+      offerId: str(roomType.offerId),
       room: str(first.name) ?? "Room",
       board: str(first.boardName),
       totalEur: roundEur(total),
@@ -229,7 +231,19 @@ export function parseHotelRates(json: unknown, hotelId: string): HotelOffer[] {
       freeCancelUntil: refundable ? (cancelTimes[0] ?? null) : null,
     });
   }
+  return offers;
+}
 
+export function parseHotelRates(json: unknown, hotelId: string): HotelOffer[] {
+  // Offer ids stay on the server: they expire, and the Book link finds a fresh one.
+  const offers: HotelOffer[] = roomTypeOffers(json, hotelId).map((o) => ({
+    room: o.room,
+    board: o.board,
+    totalEur: o.totalEur,
+    payLocallyEur: o.payLocallyEur,
+    refundable: o.refundable,
+    freeCancelUntil: o.freeCancelUntil,
+  }));
   offers.sort((a, b) => a.totalEur - b.totalEur || Number(b.refundable) - Number(a.refundable));
   const seen = new Set<string>();
   return offers
@@ -264,4 +278,60 @@ export async function hotelRates(
     offers,
     bookingUrl: bookingUrlFor(opts.bookingUrlTemplate, hotelId, stay),
   };
+}
+
+// --- straight to one room's checkout ------------------------------------------
+
+export type BookableOffer = { offerId: string; room: string; board: string | null; refundable: boolean; totalEur: number };
+
+/** The hotel's offers that can be booked by id, cheapest first. */
+export function parseBookableOffers(json: unknown, hotelId: string): BookableOffer[] {
+  return roomTypeOffers(json, hotelId)
+    .filter((o): o is typeof o & { offerId: string } => !!o.offerId)
+    .map(({ offerId, room, board, refundable, totalEur }) => ({ offerId, room, board, refundable, totalEur }))
+    .sort((a, b) => a.totalEur - b.totalEur);
+}
+
+const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * The offer to book for what the plan or page priced: the cheapest with the
+ * same room, board and cancellation terms. Without a room name (plans saved
+ * before rooms were kept) the same board and terms will do. Null when nothing
+ * matches: the guest then chooses on the hotel's page rather than being sent
+ * to a room they did not see priced.
+ */
+export function pickOffer(
+  offers: BookableOffer[],
+  want: { room?: string | null; board?: string | null; refundable?: boolean | null },
+): BookableOffer | null {
+  return (
+    offers.find(
+      (o) =>
+        (!want.room || norm(o.room) === norm(want.room)) &&
+        (!want.board || norm(o.board) === norm(want.board)) &&
+        (typeof want.refundable !== "boolean" || o.refundable === want.refundable),
+    ) ?? null
+  );
+}
+
+/** The hotel's offers now, never cached: an offer id is only good for a while. */
+export async function freshOffers(hotelId: string, stay: Stay, opts: PriceOptions): Promise<BookableOffer[]> {
+  return parseBookableOffers(await post(RATES_URL, { ...baseBody(stay), hotelIds: [hotelId] }, opts), hotelId);
+}
+
+/**
+ * The white-label checkout for one offer: /booking?offerId=, which Nuitee's
+ * site prebooks itself and opens with that room and rate. Built on the
+ * origin of LITEAPI_WHITELABEL_URL (an origin or a template); https only.
+ */
+export function checkoutUrlFor(template: string | undefined, offerId: string): string | null {
+  if (!template) return null;
+  try {
+    const origin = new URL(template.replace(/\{[a-zA-Z]+\}/g, "x")).origin;
+    if (!origin.startsWith("https://")) return null;
+    return `${origin}/booking?offerId=${encodeURIComponent(offerId)}&currency=EUR&language=en`;
+  } catch {
+    return null;
+  }
 }

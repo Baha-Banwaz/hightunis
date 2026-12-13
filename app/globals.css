@@ -213,12 +213,9 @@ h1.font-black, h2.font-black {
 }
 
 /* Scroll edge effect: where the chat scrolls under its floating header and
-   composer, it softens and fades into the page so the glass stays legible. */
-.scroll-edge-top,
-.scroll-edge-bottom {
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
+   composer, it fades into the page so the glass stays legible. A fade only:
+   a full-width backdrop blur here was redrawn on every scroll frame and was
+   the largest share of the planner's drawing work. */
 .scroll-edge-top {
   background: linear-gradient(to bottom, #fff 0%, rgba(255, 255, 255, 0.85) 50%, rgba(255, 255, 255, 0));
   -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);

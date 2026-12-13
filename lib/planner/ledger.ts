@@ -33,6 +33,8 @@ export type HotelItem = {
   stars: number | null;
   rating: number | null;
   reviews: number | null;
+  /** The room priced, as the booking page names it. Missing in searches saved before it was kept. */
+  room?: string | null;
   board: string | null;
   refundable: boolean;
   checkin: string;

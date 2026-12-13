@@ -5,6 +5,9 @@ import type { Plan, PlannerEvent } from "@/lib/planner/types";
 
 export type ToolStatus = { label: string; status: "running" | "done" | "failed" };
 
+/** Refs the guest took off the latest plan, sent with their next message. */
+export type RemovedItems = { experiences: string[]; transfers: string[] };
+
 export type ChatMessage =
   | { id: number; role: "guest"; text: string }
   | {
@@ -41,7 +44,7 @@ export function usePlannerChat() {
   }, []);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, removed?: RemovedItems) => {
       const message = text.trim();
       if (!message || busyRef.current) return false;
       busyRef.current = true;
@@ -61,7 +64,11 @@ export function usePlannerChat() {
         const res = await fetch("/api/planner", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message, ...(sessionRef.current ? { sessionId: sessionRef.current } : {}) }),
+          body: JSON.stringify({
+            message,
+            ...(sessionRef.current ? { sessionId: sessionRef.current } : {}),
+            ...(removed && (removed.experiences.length || removed.transfers.length) ? { removed } : {}),
+          }),
           signal: controller.signal,
         });
 

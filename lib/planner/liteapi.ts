@@ -266,6 +266,7 @@ export function parseRatesResponse(json: unknown, p: HotelSearchParams, bookingU
       stars,
       rating,
       reviews,
+      room: str(firstRate?.name, roomType.name),
       board: str(firstRate?.boardName, firstRate?.boardType),
       refundable,
       checkin: p.checkin,

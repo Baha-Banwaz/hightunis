@@ -64,7 +64,7 @@ const BASE_TOOLS: Tool[] = [
   {
     name: "search_experiences",
     description:
-      "Search bookable day experiences (tours, excursions, activities of 1-12 hours) in one destination, best matches first. Pass the days the guest spends there as from/to so only experiences running then come back. May return nothing; then plan activities without prices.",
+      "Search bookable day experiences (tours, excursions, activities of 1-12 hours) in one destination, best matches first. Pass the days the guest spends there as from/to so only experiences running then come back: a longer stay gets more results (five for a few days, up to twelve for a fortnight). May return nothing; then plan activities without prices.",
     input_schema: {
       type: "object",
       properties: {

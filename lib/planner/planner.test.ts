@@ -6,10 +6,11 @@ import { buildOccupancies, buildRatesBody, CHARACTER_HOTEL_TYPE_IDS, hotelRef, p
 import { DESTINATION_SEED, findDestination } from "./destinations-seed.ts";
 import { ledgerFromMessages, type HotelItem, type Ledger, type LedgerItem } from "./ledger.ts";
 import { partnerStayItems, quoteTransfer } from "./pricing.ts";
-import { addOnsText, planDraftSchema, planSummaryText, removedTransfersText, repricePlan } from "./plan.ts";
+import { addOnsText, planDraftSchema, planSummaryText, removedExperiencesText, removedTransfersText, repricePlan } from "./plan.ts";
+import { removedItemsNote } from "./prompt.ts";
 import type { Plan } from "./types.ts";
 import { planEnquirySchema } from "../validation.ts";
-import { NoExperiencesProvider, parseViatorAvailability, parseViatorProducts, viatorPaxMix, ViatorProvider, viatorSearchBody, type PartyPrice } from "./experiences.ts";
+import { experienceLimit, NoExperiencesProvider, parseViatorAvailability, parseViatorProducts, viatorPaxMix, ViatorProvider, viatorSearchBody, type PartyPrice } from "./experiences.ts";
 
 const djerba = DESTINATION_SEED.find((d) => d.slug === "djerba")!;
 
@@ -157,6 +158,20 @@ test("parseRatesResponse filters, prices at the retail rate and ranks", () => {
   assert.equal(hotels[2]!.refundable, false);
 });
 
+test("parseRatesResponse names the priced room: the rate's name, else the room type's", () => {
+  const named = { ...rate(400, { tag: "RFN" }), name: "Deluxe Sea View Room" };
+  const json = {
+    data: [
+      { hotelId: "a", roomTypes: [{ offerId: "offer-a", name: "Double Room", rates: [named] }] },
+      { hotelId: "b", roomTypes: [{ offerId: "offer-b", name: "Junior Suite", rates: [rate(500, { tag: "RFN" })] }] },
+      entry("c", rate(600, { tag: "RFN" })),
+    ],
+    hotels: [hotelData("a", { rating: 9 }), hotelData("b", { rating: 8.8 }), hotelData("c", { rating: 8.6 })],
+  };
+  const byId = Object.fromEntries(parseRatesResponse(json, params).map((h) => [h.hotelId, h.room]));
+  assert.deepEqual(byId, { a: "Deluxe Sea View Room", b: "Junior Suite", c: null });
+});
+
 test("parseRatesResponse keeps at most five and fills a URL template", () => {
   const ids = ["a", "b", "c", "d", "e", "f", "g"];
   const json = { data: ids.map((id) => entry(id, rate(100))), hotels: ids.map((id) => hotelData(id)) };
@@ -280,6 +295,52 @@ test("planDraftSchema rejects a malformed plan", () => {
 
 // --- Viator ------------------------------------------------------------------------
 
+test("the priced room goes into the plan and its summary", () => {
+  const ledger: Ledger = new Map<string, LedgerItem>([[hotelItem.ref, { ...hotelItem, room: "Superior Double Room", board: "Half board" }]]);
+  const draft = planDraftSchema.parse({
+    intro: "x", checkin: "2027-03-01", checkout: "2027-03-04", adults: 2,
+    days: [{ date: "2027-03-01", title: "Arrival", location: "Djerba", activities: [] }],
+    stays: [{ ref: hotelItem.ref }], experiences: [], transfers: [], notes: [],
+  });
+  const { plan } = repricePlan(draft, ledger, (s) => s);
+  assert.equal(plan.stays[0]!.room, "Superior Double Room");
+  assert.match(planSummaryText(plan), /- Hotel One \(Superior Double Room, Half board\), /);
+  // An item saved before rooms were read has none: the line stays as it was.
+  const { plan: old } = repricePlan(draft, new Map([[hotelItem.ref, hotelItem]]), (s) => s);
+  assert.equal(old.stays[0]!.room, null);
+  assert.match(planSummaryText(old), /- Hotel One, /);
+});
+
+test("experiences the guest removed: listed from the stored plan, unknown refs ignored", () => {
+  const exp = (ref: string, title: string, date: string | null) => ({ ref, title, date }) as Plan["experiences"][number];
+  const plan = { experiences: [exp("exp:A", "Carthage and Sidi Bou Said day trip", "2027-02-07"), exp("exp:B", "Hammamet medina walk", null)] } as unknown as Plan;
+  assert.equal(removedExperiencesText(plan, undefined), "");
+  assert.equal(removedExperiencesText(plan, ["exp:nope"]), "");
+  assert.equal(
+    removedExperiencesText(plan, ["exp:B", "exp:A", "exp:nope"]),
+    "EXPERIENCES THE GUEST REMOVED\n- 2027-02-07: Carthage and Sidi Bou Said day trip\n- no date: Hammamet medina walk",
+  );
+  const base = { sessionId: "11111111-2222-4333-8444-555555555555", name: "Guest", email: "guest@example.com", phone: "+33612345678", consent: true };
+  assert.equal(planEnquirySchema.safeParse({ ...base, removedExperiences: ["exp:A"] }).success, true);
+  assert.equal(planEnquirySchema.safeParse({ ...base, removedExperiences: Array.from({ length: 31 }, (_, i) => `e${i}`) }).success, false);
+});
+
+test("removedItemsNote names only what the tools returned", () => {
+  const ledger: Ledger = new Map<string, LedgerItem>([
+    ["exp:e1", { kind: "experience", ref: "exp:e1", title: 'Kairouan "holy city" tour', destination: "hammamet", fromPriceEur: 60, rating: 4.7, reviews: 80, duration: "10 h", photo: null, url: "https://www.viator.com/x" }],
+    ["transfer:t1:1", { kind: "transfer", ref: "transfer:t1:1", from: "Tunis airport", to: "Hammamet", vehicle: "sedan", vehicles: 1, guests: 2, totalEur: 90, durationMinutes: 60 }],
+    [hotelItem.ref, hotelItem],
+  ]);
+  assert.equal(removedItemsNote(undefined, ledger), null);
+  assert.equal(removedItemsNote({ experiences: [], transfers: [] }, ledger), null);
+  // Refs the tools never returned, or of the wrong kind, name nothing.
+  assert.equal(removedItemsNote({ experiences: ["exp:invented", hotelItem.ref], transfers: ["exp:e1"] }, ledger), null);
+  assert.equal(
+    removedItemsNote({ experiences: ["exp:e1", "exp:e1"], transfers: ["transfer:t1:1"] }, ledger),
+    '[Context from HighTunis, not from the guest: on the plan, the guest removed the experience "Kairouan \\"holy city\\" tour" (exp:e1); the transfer from Tunis airport to Hammamet (transfer:t1:1).]',
+  );
+});
+
 test("parseViatorProducts maps products and floats interest matches", () => {
   const json = {
     products: [
@@ -293,6 +354,20 @@ test("parseViatorProducts maps products and floats interest matches", () => {
   assert.equal(items[1]!.duration, "3 h");
   assert.equal(items[1]!.photo, "https://media.tacdn.com/a.jpg");
   assert.equal(items[0]!.duration, "1 h 30 min – 2 h 30 min");
+});
+
+test("a longer stay gets more experiences to choose from", () => {
+  assert.equal(experienceLimit(), 5, "no dates: five");
+  assert.equal(experienceLimit({ from: "2027-02-05", to: "2027-02-07" }), 5, "a weekend: five");
+  assert.equal(experienceLimit({ from: "2027-02-05", to: "2027-02-11" }), 7, "a week: one a day");
+  assert.equal(experienceLimit({ from: "2027-02-05", to: "2027-02-19" }), 12, "a fortnight: capped at twelve");
+  assert.equal(experienceLimit({ from: "bad", to: "2027-02-19" }), 5);
+  const products = Array.from({ length: 15 }, (_, i) => ({
+    productCode: `P${i}`, title: `Tour ${i}`, destinations: [{ ref: "27430", primary: true }], productUrl: `https://www.viator.com/p${i}`,
+    pricing: { summary: { fromPrice: 30 + i } }, reviews: { combinedAverageRating: 4.5, totalReviews: 20 + i }, duration: { fixedDurationInMinutes: 180 },
+  }));
+  assert.equal(parseViatorProducts({ products }, djerba, []).length, 5, "five by default");
+  assert.equal(parseViatorProducts({ products }, djerba, [], 12).length, 12);
 });
 
 // Shaped like the live /products/search answers of December 2026.

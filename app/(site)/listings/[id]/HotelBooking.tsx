@@ -8,6 +8,7 @@ import DatePicker from "@/app/components/DatePicker";
 import { brandSafe } from "@/app/components/Brand";
 import { formatEur, formatEurCents } from "@/app/components/LivePrice";
 import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
+import { hotelBookPath } from "@/lib/hotels/book-link";
 
 // The hotel page's booking panel: dates and guests, the live price for them,
 // Book on the white-label site, or ask the concierge instead.
@@ -371,9 +372,15 @@ export default function HotelBooking({
         )}
       </div>
 
-      {bookingUrl && best && (
+      {bookingUrl && best && checkIn && checkOut && (
         <a
-          href={bookingUrl}
+          // Straight to the checkout for the offer priced above, not the
+          // hotel's full room list.
+          href={hotelBookPath(
+            liteapiId,
+            { checkin: toISODate(checkIn), checkout: toISODate(checkOut), adults, childrenAges },
+            { room: best.room, board: best.board, refundable: best.refundable },
+          )}
           target="_blank"
           rel="noopener noreferrer"
           className="w-full flex items-center justify-center gap-3 bg-black text-white text-[10px] font-bold uppercase tracking-[3px] py-6 hover:bg-black/80 transition-colors"

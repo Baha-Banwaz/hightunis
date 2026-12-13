@@ -33,7 +33,21 @@ export type ExperienceDates = { from: string; to: string };
 export const VIATOR_SEARCH_URL = "https://api.viator.com/partner/products/search?target-lander=NONE";
 const VIATOR_PRODUCT_URL = "https://api.viator.com/partner/products/";
 const VIATOR_AVAILABILITY_URL = "https://api.viator.com/partner/availability/check";
+/** Results per search for a short visit. */
 const TOP_N = 5;
+/** Results per search for a long stay, so most of its days can hold an experience. */
+const MAX_N = 12;
+
+/**
+ * How many experiences a search returns: five for a visit of up to five
+ * days, then one per day, up to twelve. A fortnight in one place needs more
+ * to choose from than a weekend.
+ */
+export function experienceLimit(dates?: ExperienceDates): number {
+  if (!dates) return TOP_N;
+  const days = Math.round((Date.parse(dates.to) - Date.parse(dates.from)) / 86_400_000) + 1;
+  return Number.isFinite(days) ? Math.min(MAX_N, Math.max(TOP_N, days)) : TOP_N;
+}
 const PAGE = 50;
 
 /**
@@ -113,7 +127,7 @@ function photoOf(product: Json): string | null {
  * Parses /products/search: keeps day experiences in Tunisia, then ranks by
  * the guest's interests and a review-weighted rating.
  */
-export function parseViatorProducts(json: unknown, destination: Destination, interests: string[]): ExperienceItem[] {
+export function parseViatorProducts(json: unknown, destination: Destination, interests: string[], limit = TOP_N): ExperienceItem[] {
   const words = interests
     .flatMap((i) => i.toLowerCase().split(/[^a-z]+/))
     .filter((w) => w.length > 3);
@@ -154,7 +168,7 @@ export function parseViatorProducts(json: unknown, destination: Destination, int
     .filter((x): x is { item: ExperienceItem; matches: number; score: number } => !!x);
 
   items.sort((a, b) => b.matches - a.matches || b.score - a.score);
-  return items.slice(0, TOP_N).map((x) => x.item);
+  return items.slice(0, limit).map((x) => x.item);
 }
 
 /** The /products/search request: day experiences of 1 to 12 hours, rated 4+. */
@@ -275,7 +289,7 @@ export class ViatorProvider implements ExperienceProvider {
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) throw new Error(`Viator answered ${res.status}`);
-    const items = parseViatorProducts(await res.json(), destination, interests);
+    const items = parseViatorProducts(await res.json(), destination, interests, experienceLimit(dates));
     if (items.length === 0) {
       return {
         items,

@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowUp, Globe2, Plane, Square, X } from "lucide-react";
 import { usePlannerChat, type ChatMessage } from "./usePlannerChat";
-import PlanView from "./PlanView";
+import PlanView, { eur, shortDate } from "./PlanView";
 import EnquiryForm from "./EnquiryForm";
 import AiOrb from "./AiOrb";
 import type { PlannerOrigin } from "./PlannerProvider";
@@ -11,7 +11,7 @@ import { PLANNER_PROMPTS } from "./examples";
 import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
 import { useTypewriter } from "./useTypewriter";
 import { Brand, brandSafe } from "@/app/components/Brand";
-import type { TransportAddOn } from "@/lib/planner/types";
+import type { Plan, TransportAddOn } from "@/lib/planner/types";
 
 /** A secondary button in the conversation: a grey capsule. */
 const secondary =
@@ -50,6 +50,9 @@ const plain = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#
 /** The minimised orb's box: 64px, 24px in from the bottom-right corner. */
 const ORB_CLIP = "inset(calc(100% - 88px) 24px 24px calc(100% - 88px) round 32px)";
 const OPEN_CLIP = "inset(0px 0px 0px 0px round 0px)";
+
+/** What the guest changed on one plan's day cards (see PlannerPanel). */
+type Chosen = { planId: number | undefined; list: TransportAddOn[]; removed: string[]; removedExperiences: string[] };
 
 /** Messages and the composer: a comfortable reading width. Plans get the full 1120px. */
 const NARROW = "mx-auto w-full max-w-[760px]";
@@ -144,21 +147,64 @@ export default function PlannerPanel({
     [signature, onClose],
   );
 
+  const latestPlanId = messages.findLast((m) => m.role === "concierge" && m.plan)?.id;
+
+  // What the guest changed on the latest plan's day cards: transport add-ons
+  // switched on, the plan's own drives switched off, and experiences removed.
+  // Kept with the plan they were chosen on, so a new plan starts with none.
+  const [chosen, setChosen] = useState<Chosen>({ planId: undefined, list: [], removed: [], removedExperiences: [] });
+  const current: Chosen = chosen.planId === latestPlanId ? chosen : { planId: latestPlanId, list: [], removed: [], removedExperiences: [] };
+  const addOns = current.list;
+  const removedTransfers = current.removed;
+  const removedExperiences = current.removedExperiences;
+  const toggleAddOn = useCallback(
+    (addOn: TransportAddOn) =>
+      setChosen((prev) => {
+        const base: Chosen = prev.planId === latestPlanId ? prev : { planId: latestPlanId, list: [], removed: [], removedExperiences: [] };
+        const has = base.list.some((a) => a.kind === addOn.kind && a.date === addOn.date);
+        return {
+          ...base,
+          list: has ? base.list.filter((a) => !(a.kind === addOn.kind && a.date === addOn.date)) : [...base.list, addOn],
+        };
+      }),
+    [latestPlanId],
+  );
+  const toggleTransfer = useCallback(
+    (ref: string) =>
+      setChosen((prev) => {
+        const base: Chosen = prev.planId === latestPlanId ? prev : { planId: latestPlanId, list: [], removed: [], removedExperiences: [] };
+        return { ...base, removed: base.removed.includes(ref) ? base.removed.filter((r) => r !== ref) : [...base.removed, ref] };
+      }),
+    [latestPlanId],
+  );
+  const toggleExperience = useCallback(
+    (ref: string) =>
+      setChosen((prev) => {
+        const base: Chosen = prev.planId === latestPlanId ? prev : { planId: latestPlanId, list: [], removed: [], removedExperiences: [] };
+        const list = base.removedExperiences;
+        return { ...base, removedExperiences: list.includes(ref) ? list.filter((r) => r !== ref) : [...list, ref] };
+      }),
+    [latestPlanId],
+  );
+
   // The box empties the moment the message goes, not when the reply ends
   // (send resolves only once the whole reply has streamed). While a reply is
-  // still coming, Enter does nothing and the text stays.
+  // still coming, Enter does nothing and the text stays. What the guest
+  // removed from the plan goes with the message, so the next plan leaves it out.
   const submit = useCallback(
     (text: string) => {
       if (!text.trim() || busy) return;
       setDraft("");
       setEnquiryOpen(false);
       stickToBottom.current = true;
-      void send(text).then((started) => {
+      void send(text, { experiences: removedExperiences, transfers: removedTransfers }).then((started) => {
         if (!started) setDraft((current) => current || text);
       });
     },
-    [busy, send],
+    [busy, send, removedExperiences, removedTransfers],
   );
+  const addExperiences = useCallback(() => submit("Please add more experiences to my plan."), [submit]);
+  const openEnquiry = useCallback(() => setEnquiryOpen(true), []);
 
   // A prefill from the hero bar: sent once, as the guest's message.
   useEffect(() => {
@@ -220,7 +266,6 @@ export default function PlannerPanel({
     return () => document.removeEventListener("keydown", onKey);
   }, [isOpen, minimise]);
 
-  const latestPlanId = [...messages].reverse().find((m) => m.role === "concierge" && m.plan)?.id;
   const scrolledToPlan = useRef<number | undefined>(undefined);
 
   // Follow the stream, unless the guest has scrolled up to read. A new plan
@@ -250,35 +295,6 @@ export default function PlannerPanel({
   };
 
   const lastGuestText = [...messages].reverse().find((m) => m.role === "guest")?.text;
-
-  // Transport chosen on the latest plan's day cards: add-ons switched on, and
-  // the plan's own drives switched off. Kept with the plan they were chosen
-  // on, so a new plan starts with none.
-  type Chosen = { planId: number | undefined; list: TransportAddOn[]; removed: string[] };
-  const [chosen, setChosen] = useState<Chosen>({ planId: undefined, list: [], removed: [] });
-  const current = chosen.planId === latestPlanId ? chosen : { planId: latestPlanId, list: [], removed: [] };
-  const addOns = current.list;
-  const removedTransfers = current.removed;
-  const toggleAddOn = useCallback(
-    (addOn: TransportAddOn) =>
-      setChosen((prev) => {
-        const base = prev.planId === latestPlanId ? prev : { planId: latestPlanId, list: [], removed: [] };
-        const has = base.list.some((a) => a.kind === addOn.kind && a.date === addOn.date);
-        return {
-          ...base,
-          list: has ? base.list.filter((a) => !(a.kind === addOn.kind && a.date === addOn.date)) : [...base.list, addOn],
-        };
-      }),
-    [latestPlanId],
-  );
-  const toggleTransfer = useCallback(
-    (ref: string) =>
-      setChosen((prev) => {
-        const base = prev.planId === latestPlanId ? prev : { planId: latestPlanId, list: [], removed: [] };
-        return { ...base, removed: base.removed.includes(ref) ? base.removed.filter((r) => r !== ref) : [...base.removed, ref] };
-      }),
-    [latestPlanId],
-  );
 
   // Example trips type themselves into the empty box until there is a plan.
   const prompt = useTypewriter(PLANNER_PROMPTS, full && !draft && !latestPlan);
@@ -359,16 +375,21 @@ export default function PlannerPanel({
                               hasPartnerLinks={m.plan.totals.partnerLinksEur > 0}
                               addOns={addOns}
                               removedTransfers={m.plan.transfers.filter((t) => removedTransfers.includes(t.ref))}
+                              removedExperiences={m.plan.experiences.filter((e) => removedExperiences.includes(e.ref))}
                               onCancel={() => setEnquiryOpen(false)}
                             />
                           ) : null
                         ) : null
                       }
-                      onRequest={m.plan && m.id === latestPlanId ? () => setEnquiryOpen(true) : undefined}
+                      onRequest={m.plan && m.id === latestPlanId ? openEnquiry : undefined}
                       addOns={addOns}
                       onToggleAddOn={toggleAddOn}
                       removedTransfers={removedTransfers}
                       onToggleTransfer={toggleTransfer}
+                      removedExperiences={removedExperiences}
+                      onToggleExperience={toggleExperience}
+                      onAddExperiences={m.plan && m.id === latestPlanId ? addExperiences : undefined}
+                      busy={busy}
                     />
                   ),
                 )}
@@ -619,7 +640,37 @@ function ReplyText({ text, done }: { text: string; done: boolean }) {
   );
 }
 
-function ConciergeMessage({
+/**
+ * An earlier plan, after the guest asked for a change: folded away under one
+ * line, and opened read-only on request, so the versions can be compared.
+ */
+function EarlierPlan({ plan }: { plan: Plan }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className={NARROW}>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[20px] bg-[#f5f5f7] px-5 py-3.5">
+          <p className="text-[14px] leading-snug text-black/60">
+            <span className="block font-semibold text-black/80">Earlier version of your plan</span>
+            {shortDate(plan.checkin)} – {shortDate(plan.checkout)}
+            {plan.totals.totalEur > 0 ? ` · ${eur(plan.totals.totalEur)}` : ""}
+            {open ? "" : ". The latest is below."}
+          </p>
+          <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={secondary}>
+            {open ? "Hide it" : "Show it"}
+          </button>
+        </div>
+      </div>
+      {open && <PlanView plan={plan} />}
+    </>
+  );
+}
+
+/**
+ * One reply. Memoised: while the next reply streams in, earlier replies and
+ * their plans keep their props and are not drawn again for every word.
+ */
+const ConciergeMessage = memo(function ConciergeMessage({
   message,
   onRetry,
   onRequest,
@@ -628,6 +679,10 @@ function ConciergeMessage({
   onToggleAddOn,
   removedTransfers,
   onToggleTransfer,
+  removedExperiences,
+  onToggleExperience,
+  onAddExperiences,
+  busy,
 }: {
   message: Extract<ChatMessage, { role: "concierge" }>;
   onRetry?: () => void;
@@ -637,6 +692,10 @@ function ConciergeMessage({
   onToggleAddOn: (addOn: TransportAddOn) => void;
   removedTransfers: string[];
   onToggleTransfer: (ref: string) => void;
+  removedExperiences: string[];
+  onToggleExperience: (ref: string) => void;
+  onAddExperiences?: () => void;
+  busy: boolean;
 }) {
   const { text, plan, error, done } = message;
 
@@ -665,13 +724,18 @@ function ConciergeMessage({
             onToggleAddOn={onToggleAddOn}
             removedTransfers={removedTransfers}
             onToggleTransfer={onToggleTransfer}
+            removedExperiences={removedExperiences}
+            onToggleExperience={onToggleExperience}
+            onAddExperiences={onAddExperiences}
+            addDisabled={busy}
           />
           {requestSlot && <div className={NARROW}>{requestSlot}</div>}
         </>
       )}
 
+      {plan && !onRequest && <EarlierPlan plan={plan} />}
+
       <div className={NARROW}>
-        {plan && !onRequest && <p className="mt-3 text-xs text-black/50">An earlier version of your plan. The latest is below.</p>}
 
         {error && (
           <div role="alert" className="mt-3 rounded-[20px] bg-[#f5f5f7] px-5 py-4">
@@ -686,4 +750,4 @@ function ConciergeMessage({
       </div>
     </div>
   );
-}
+});
