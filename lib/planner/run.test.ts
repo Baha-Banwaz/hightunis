@@ -2,7 +2,8 @@
 // and Supabase all faked behind a patched global fetch. Checks the request
 // the model gets (model, effort, fallbacks, eager streaming, cache
 // breakpoints), the same turn through Vercel AI Gateway on another model,
-// that blocks go back unchanged, that a failed or rejected tool
+// Gemini called directly with Claude Haiku standing in when it fails or
+// declines, that blocks go back unchanged, that a failed or rejected tool
 // does not stop the turn, and that the plan is priced from the tool results.
 //
 // Wire payloads are loose JSON here, so `any` is allowed in this file only.
@@ -507,4 +508,194 @@ test("what the guest removed on the cards is told to the model with their next m
   await run({ experiences: ["exp:invented"] });
   assert.equal(bodies[1].messages.at(-1).content.length, 2);
   assert.equal(bodies[2].messages.at(-1).content.length, 2);
+});
+
+// --- Gemini, called directly, with Claude Haiku as the backup -----------------------
+
+const geminiStream = (chunks: any[]) =>
+  new Response(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n", {
+    status: 200,
+    headers: { "content-type": "text/event-stream" },
+  });
+const geminiCall = (id: string, name: string, args: any, signature: string) => ({
+  choices: [{ delta: { tool_calls: [{ id, type: "function", function: { name, arguments: JSON.stringify(args) }, extra_content: { google: { thought_signature: signature } } }] }, finish_reason: "stop" }],
+  usage: { prompt_tokens: 1000, completion_tokens: 100, total_tokens: 1100 },
+});
+const planInput = (ref: string) => ({
+  intro: "Three slow days on Djerba.",
+  checkin: CHECKIN,
+  checkout: CHECKOUT,
+  adults: 2,
+  days: [{ date: CHECKIN, title: "Arrive", location: "Djerba", activities: [] }],
+  stays: [{ ref }],
+});
+
+test("a turn on Gemini, called directly: its signatures go back, the plan is priced", async (t) => {
+  const { plannerModel, backupModel } = await import("./model.ts");
+  const realFetch = globalThis.fetch;
+  const bodies: any[] = [];
+  const headers: Record<string, string>[] = [];
+  globalThis.fetch = (async (input: any, init: any) => {
+    const url = typeof input === "string" ? input : (input.url ?? String(input));
+    if (url.startsWith("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")) {
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      headers.push(Object.fromEntries(new Headers(init.headers).entries()));
+      if (bodies.length === 1)
+        return geminiStream([
+          { choices: [{ delta: { content: "Let me look at Djerba." } }] },
+          geminiCall("call_h", "search_hotels", { destination: "djerba", checkin: CHECKIN, checkout: CHECKOUT, adults: 2 }, "sig-h"),
+        ]);
+      const result = body.messages.find((m: any) => m.role === "tool" && m.tool_call_id === "call_h");
+      const ref = JSON.parse(result.content).results[0].ref;
+      return geminiStream([geminiCall("call_p", "submit_plan", planInput(ref), "sig-p")]);
+    }
+    if (url.includes("api.liteapi.travel"))
+      return new Response(JSON.stringify(liteapi), { status: 200, headers: { "content-type": "application/json" } });
+    if (url.includes("supabase"))
+      return new Response(JSON.stringify({ message: "down" }), { status: 503, headers: { "content-type": "application/json" } });
+    throw new TypeError("unexpected fetch " + url);
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  t.mock.method(console, "error", () => {});
+  const warns = t.mock.method(console, "warn", () => {});
+  const infos = t.mock.method(console, "info", () => {});
+  const events: PlannerEvent[] = [];
+  const saved: any[] = [];
+  const model = plannerModel("gemini-4-hydrogen");
+  await runPlannerTurn({
+    sessionId: "11111111-2222-4333-8444-999999999999",
+    history: [],
+    guestMessage: "3 nights in Djerba in February",
+    destinations: DESTINATION_SEED,
+    send: (e) => events.push(e),
+    signal: new AbortController().signal,
+    append: async (_id: string, m: any) => {
+      saved.push(m);
+    },
+    model,
+    backup: backupModel(model),
+    env: { GEMINI_API_KEY: "gem-test", ANTHROPIC_API_KEY: "sk-must-not-leak", LITEAPI_KEY: "lite-test", LITEAPI_WHITELABEL_URL: "https://book.example.com" },
+  });
+
+  assert.equal(bodies.length, 2);
+  assert.ok(headers.every((h) => h.authorization === "Bearer gem-test"));
+  assert.ok(!JSON.stringify(headers).includes("sk-must-not-leak"), "the Anthropic key stays with Anthropic");
+  assert.equal(bodies[0].tools.length, 5, "all planner tools");
+  const call = bodies[1].messages.find((m: any) => m.role === "assistant").tool_calls[0];
+  assert.equal(call.extra_content.google.thought_signature, "sig-h", "Gemini's own signature, sent back");
+  assert.deepEqual(
+    events.filter((e) => e.type === "text").map((e: any) => e.delta),
+    ["Let me look at Djerba."],
+  );
+  const plan = events.find((e): e is Extract<PlannerEvent, { type: "plan" }> => e.type === "plan");
+  assert.ok(plan, "plan delivered");
+  assert.equal(plan.plan.stays[0]!.name, "Dar Test");
+  assert.ok(!events.some((e) => e.type === "error"));
+  assert.equal(warns.mock.callCount(), 0, "no backup needed");
+  // Stored in the Anthropic format, so Claude can read the turn later.
+  assert.deepEqual(saved[1].content[1], {
+    type: "tool_use",
+    id: "call_h",
+    name: "search_hotels",
+    input: { destination: "djerba", checkin: CHECKIN, checkout: CHECKOUT, adults: 2 },
+  });
+  assert.equal(saved[2].content[0].type, "tool_result");
+  // 2 rounds × (1000 in, 100 out) at $1.50 / $7.50 per MTok: $0.0045, shown to three places.
+  assert.equal(infos.mock.callCount(), 1);
+  assert.equal(
+    infos.mock.calls[0]!.arguments[0],
+    "[planner] turn usage (gemini-4-hydrogen): 2 rounds, in 2.0k (cache read 0, write 0), out 200, ≈ $0.004",
+  );
+});
+
+/** Gemini answers each request with `gemini(n)`; Claude's requests are kept and answered with a short reply. */
+const backupTurn = async (t: any, gemini: (n: number) => Response, opts: { geminiKey?: string; backup?: boolean } = {}) => {
+  const { plannerModel, backupModel } = await import("./model.ts");
+  const realFetch = globalThis.fetch;
+  const claude: { body: any; headers: Record<string, string> }[] = [];
+  let geminiCalls = 0;
+  globalThis.fetch = (async (input: any, init: any) => {
+    const url = typeof input === "string" ? input : (input.url ?? String(input));
+    if (url.includes("generativelanguage.googleapis.com")) return gemini(++geminiCalls);
+    if (url.includes("api.anthropic.com")) {
+      claude.push({ body: JSON.parse(init.body), headers: Object.fromEntries(new Headers(init.headers).entries()) });
+      return message([{ type: "text", text: "Here are some ideas for Djerba." }], "end_turn");
+    }
+    throw new TypeError("unexpected fetch " + url);
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  const errors = t.mock.method(console, "error", () => {});
+  const warns = t.mock.method(console, "warn", () => {});
+  const infos = t.mock.method(console, "info", () => {});
+  const events: PlannerEvent[] = [];
+  const saved: any[] = [];
+  const model = plannerModel("gemini-4-hydrogen");
+  const run = runPlannerTurn({
+    sessionId: "11111111-2222-4333-8444-aaaaaaaaaaaa",
+    history: [],
+    guestMessage: "Ideas for Djerba?",
+    destinations: DESTINATION_SEED,
+    send: (e) => events.push(e),
+    signal: new AbortController().signal,
+    append: async (_id: string, m: any) => {
+      saved.push(m);
+    },
+    model,
+    backup: opts.backup === false ? null : backupModel(model),
+    env: { GEMINI_API_KEY: opts.geminiKey ?? "gem-test", ANTHROPIC_API_KEY: "sk-test" },
+  });
+  return { run, claude, events, saved, errors, warns, infos, geminiCalls: () => geminiCalls };
+};
+
+test("when Gemini fails, Claude Haiku answers the same round", async (t) => {
+  const turn = await backupTurn(t, () => new Response('[{"error":{"code":429,"message":"Resource exhausted"}}]', { status: 429 }));
+  await turn.run;
+  assert.equal(turn.geminiCalls(), 1, "tried once, not retried");
+  assert.equal(turn.claude.length, 1);
+  const { body, headers } = turn.claude[0]!;
+  assert.equal(body.model, "claude-haiku-5-5");
+  assert.deepEqual(body.output_config, { effort: "low" });
+  assert.equal(body.fallbacks, undefined, "Haiku has no server-side fallback and rejects the setting");
+  assert.ok(!String(headers["anthropic-beta"] ?? "").includes("server-side-fallback"));
+  assert.deepEqual(body.cache_control, { type: "ephemeral" });
+  assert.equal(body.messages.at(-1).content.at(-1).text, "Ideas for Djerba?", "the same conversation");
+  assert.match(turn.warns.mock.calls[0]!.arguments[0], /gemini-4-hydrogen failed \(GeminiError: HTTP 429.*answering with claude-haiku-5-5/);
+  assert.ok(!turn.events.some((e) => e.type === "error"), "the guest sees an answer, not an error");
+  assert.equal(turn.saved.length, 2, "the guest turn and Haiku's reply; nothing from the failed round");
+  assert.deepEqual(
+    turn.infos.mock.calls.map((c: any) => c.arguments[0].match(/\((.+?)\)/)[1]),
+    ["claude-haiku-5-5"],
+    "a usage line for the model that answered",
+  );
+});
+
+test("a request Gemini declines goes to Claude Haiku", async (t) => {
+  const turn = await backupTurn(t, () =>
+    geminiStream([{ choices: [{ delta: {}, finish_reason: "content_filter" }], usage: { prompt_tokens: 900, completion_tokens: 0, total_tokens: 900 } }]),
+  );
+  await turn.run;
+  assert.equal(turn.claude.length, 1);
+  assert.match(turn.warns.mock.calls[0]!.arguments[0], /declined the request; answering with claude-haiku-5-5/);
+  assert.ok(!turn.events.some((e) => e.type === "error"));
+  assert.ok(!turn.saved.some((m: any) => m.role === "assistant" && m.content.length === 0), "the refusal is not stored");
+  assert.equal(turn.infos.mock.callCount(), 2, "both models are logged: the refusal was billed too");
+});
+
+test("with no Gemini key, Claude Haiku answers from the start", async (t) => {
+  const turn = await backupTurn(t, () => geminiStream([]), { geminiKey: "" });
+  await turn.run;
+  assert.equal(turn.geminiCalls(), 0);
+  assert.equal(turn.claude.length, 1);
+  assert.match(turn.errors.mock.calls[0]!.arguments[0], /gemini-4-hydrogen is not set up .*answering with claude-haiku-5-5/);
+});
+
+test("the backup takes over once per turn, and without one the failure is the turn's", async (t) => {
+  const noBackup = await backupTurn(t, () => new Response("{}", { status: 500 }), { backup: false });
+  await assert.rejects(noBackup.run, /HTTP 500/);
+  assert.equal(noBackup.claude.length, 0);
 });
