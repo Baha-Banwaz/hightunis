@@ -10,6 +10,7 @@ import type { Ledger } from "./ledger.ts";
 import type { PartyPrice } from "./experiences.ts";
 import { TRANSPORT_ADD_ONS, type ExperienceLine, type Plan, type StayLine, type TransferLine, type TransportAddOn } from "./types.ts";
 import { roundEur } from "./geo.ts";
+import { hotelBookPath } from "../hotels/book-link.ts";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD");
 const line = (max: number) => z.string().trim().min(1).max(max);
@@ -176,9 +177,16 @@ export function repricePlan(
         totalEur: item.totalEur,
         payLocallyEur: item.payLocallyEur,
         // With a white-label page the guest books it there; without one,
-        // HighTunis books it as part of the request.
+        // HighTunis books it as part of the request. Book goes through our
+        // link, which opens the checkout for this very room and rate.
         bookedBy: item.bookingUrl ? "partner_link" : "hightunis",
-        bookingUrl: item.bookingUrl,
+        bookingUrl: item.bookingUrl
+          ? hotelBookPath(
+              item.hotelId,
+              { checkin: item.checkin, checkout: item.checkout, adults: draft.adults, childrenAges: draft.children_ages },
+              { room: item.room, board: item.board, refundable: item.refundable },
+            )
+          : null,
       });
     } else {
       dropped.push(ref);

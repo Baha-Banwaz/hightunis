@@ -1,7 +1,8 @@
 // Live prices against a fake Nuitee (patched fetch).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardStay, checkStay, hotelRates, minRates, parseHotelRates, parseMinRates, type Stay } from "./prices.ts";
+import { cardStay, checkoutUrlFor, checkStay, freshOffers, hotelRates, minRates, parseBookableOffers, parseHotelRates, parseMinRates, pickOffer, type Stay } from "./prices.ts";
+import { hotelBookPath, parseBookQuery } from "./book-link.ts";
 
 function fakeFetch(handler: (url: string, body: Record<string, unknown>) => unknown) {
   const calls: { url: string; body: Record<string, unknown> }[] = [];
@@ -139,4 +140,82 @@ test("liteapiMode: from the key prefix, and from LiteAPI's sandbox flag", async 
   const sb = fakeFetch(() => ({ data: [], sandbox: true }));
   await minRates(["s2"], stay, { apiKey: "k", fetchImpl: sb.fetchImpl });
   assert.equal(liteapiMode("prod_abc").lastResponseSandbox, true);
+});
+
+// --- Book: straight to the planned room's checkout ------------------------------
+
+// Shaped like The Sindbad, Hammamet, 23 May to 6 June 2027, as LiteAPI gave it.
+const SINDBAD = {
+  data: [
+    {
+      hotelId: "lp364e9",
+      roomTypes: [
+        { offerId: "o-twin", offerRetailRate: { amount: 2912 }, rates: [rate("Twin Room", "Breakfast Included", "NRFN")] },
+        { offerId: "o-dbl-other", offerRetailRate: { amount: 2100 }, rates: [rate("Standard Double", "Breakfast Included", "RFN")] },
+        { offerId: "o-dbl", offerRetailRate: { amount: 1951.12 }, rates: [rate("Standard Double", "Breakfast Included", "RFN")] },
+        { offerId: "o-dbl-hb", offerRetailRate: { amount: 2679 }, rates: [rate("Standard Double", "Half Board", "RFN")] },
+        { offerRetailRate: { amount: 1500 }, rates: [rate("No offer id", "Breakfast Included", "RFN")] },
+      ],
+    },
+  ],
+};
+
+test("pickOffer finds the room the plan priced, never another one", () => {
+  const offers = parseBookableOffers(SINDBAD, "lp364e9");
+  assert.deepEqual(offers.map((o) => o.offerId), ["o-dbl", "o-dbl-other", "o-dbl-hb", "o-twin"], "cheapest first, only with an offer id");
+  const pick = (want: Parameters<typeof pickOffer>[1]) => pickOffer(offers, want)?.offerId ?? null;
+  // The cheapest of the same room, board and terms; names compared loosely.
+  assert.equal(pick({ room: "standard  DOUBLE", board: "Breakfast Included", refundable: true }), "o-dbl");
+  assert.equal(pick({ room: "Twin Room", board: "Breakfast Included", refundable: false }), "o-twin");
+  assert.equal(pick({ room: "Standard Double", board: "Half Board", refundable: true }), "o-dbl-hb");
+  // The room is gone, or only on other terms: no pick, so the guest chooses on the hotel's page.
+  assert.equal(pick({ room: "Junior Suite", board: "Breakfast Included", refundable: true }), null);
+  assert.equal(pick({ room: "Twin Room", board: "Breakfast Included", refundable: true }), null);
+  // Plans saved before rooms were kept: the same board and terms.
+  assert.equal(pick({ room: null, board: "Half Board", refundable: true }), "o-dbl-hb");
+});
+
+test("freshOffers asks Nuitee on every click: offer ids expire", async () => {
+  const stay: Stay = { checkin: "2027-05-23", checkout: "2027-06-06", adults: 2, childrenAges: [] };
+  const { fetchImpl, calls } = fakeFetch(() => SINDBAD);
+  await freshOffers("lp364e9", stay, { apiKey: "k", fetchImpl });
+  const again = await freshOffers("lp364e9", stay, { apiKey: "k", fetchImpl });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0]!.body.hotelIds, ["lp364e9"]);
+  assert.equal(calls[0]!.body.currency, "EUR");
+  assert.equal(again[0]!.offerId, "o-dbl");
+});
+
+test("checkoutUrlFor opens the white-label checkout for one offer", () => {
+  assert.equal(
+    checkoutUrlFor("https://hightunis.nuitee.link", "abc/+="),
+    "https://hightunis.nuitee.link/booking?offerId=abc%2F%2B%3D&currency=EUR&language=en",
+  );
+  // A template: only its origin is used.
+  assert.equal(
+    checkoutUrlFor("https://book.example.com/hotels/{hotelId}?in={checkin}", "o1"),
+    "https://book.example.com/booking?offerId=o1&currency=EUR&language=en",
+  );
+  assert.equal(checkoutUrlFor("http://insecure.example", "o1"), null);
+  assert.equal(checkoutUrlFor(undefined, "o1"), null);
+  assert.equal(checkoutUrlFor("not a url", "o1"), null);
+});
+
+test("the Book link carries the stay and what was priced, and reads back", () => {
+  const stay = { checkin: "2027-05-23", checkout: "2027-06-06", adults: 2, childrenAges: [4, 9] };
+  const want = { room: "Standard Double", board: "Breakfast Included", refundable: true };
+  const path = hotelBookPath("lp364e9", stay, want);
+  assert.equal(
+    path,
+    "/api/hotels/lp364e9/book?checkin=2027-05-23&checkout=2027-06-06&adults=2&children=4%2C9&room=Standard+Double&board=Breakfast+Included&refundable=1",
+  );
+  const back = parseBookQuery(new URL(path, "https://www.hightunis.com").searchParams);
+  assert.deepEqual(back, { stay, want });
+  // Nothing priced beyond the stay: nothing to match on.
+  const bare = parseBookQuery(new URL(hotelBookPath("x", { ...stay, childrenAges: [] }, {}), "https://h.example").searchParams);
+  assert.deepEqual(bare, { stay: { ...stay, childrenAges: [] }, want: { room: null, board: null, refundable: null } });
+  // Malformed links are refused.
+  assert.equal(parseBookQuery(new URLSearchParams("checkin=23 May&checkout=2027-06-06&adults=2")), null);
+  assert.equal(parseBookQuery(new URLSearchParams("checkin=2027-05-23&checkout=2027-06-06&adults=two")), null);
+  assert.equal(parseBookQuery(new URLSearchParams("checkin=2027-05-23&checkout=2027-06-06&adults=2&children=4,x")), null);
 });

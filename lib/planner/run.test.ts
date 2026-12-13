@@ -245,7 +245,11 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
   assert.equal(plan.stays.length, 1, "invented ref dropped");
   assert.equal(plan.stays[0].totalEur, 540, "priced from the ledger at the retail rate");
   assert.equal(plan.stays[0].bookedBy, "partner_link");
-  assert.ok(plan.stays[0].bookingUrl.startsWith("https://book.example.com/hotels/h1"));
+  // Book goes through our link, which opens the checkout for this very room.
+  assert.equal(
+    plan.stays[0].bookingUrl,
+    `/api/hotels/h1/book?checkin=${CHECKIN}&checkout=${CHECKOUT}&adults=2&board=Half+board&refundable=1`,
+  );
   assert.equal(plan.totals.totalEur, 540);
   assert.equal(plan.totals.payLocallyEur, 9);
   assert.ok(!events.some((e) => e.type === "error"), "no error event");

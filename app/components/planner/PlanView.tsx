@@ -767,7 +767,7 @@ export default function PlanView({
               totals.payLocallyEur > 0 && `Plus ${eur(totals.payLocallyEur)} in local taxes paid at the hotels.`,
               totals.partnerLinksEur > 0 && `Items marked Book (${eur(totals.partnerLinksEur)}) are booked and paid directly with our partners.`,
               totals.partnerLinksEur > 0 &&
-                "On a partner's page, choose the room named in your plan for the same price; the page may show it in your own currency.",
+                "Book opens the partner's checkout for the room in your plan; prices can change until you book, and experience pages may show them in your own currency.",
               totals.hightunisEur > 0 &&
                 `HighTunis arranges ${totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability and price with you before anything is booked.`,
               "Prices are indicative until confirmed.",
