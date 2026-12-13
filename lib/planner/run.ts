@@ -8,6 +8,7 @@ import { CONCIERGE_PROMPT, destinationsPrompt, removedItemsNote, turnContext, ty
 import { executeTool, PLANNER_TOOLS, toolLabel, type ToolOutcome } from "./tools.ts";
 import { appendMessage, type StoredMessage } from "./session.ts";
 import { AI_GATEWAY_BASE_URL, plannerModel, type PlannerModel } from "./model.ts";
+import { geminiRound } from "./gemini.ts";
 
 /** Guardrails for one guest turn. */
 export const LIMITS = {
@@ -15,8 +16,11 @@ export const LIMITS = {
   /** Searches per turn; submit_plan is never counted. A three-stop trip needs about 11. */
   maxToolCalls: 16,
   maxOutputTokens: 16000,
-  /** Whole turn, under the route's maxDuration of 60s. */
-  deadlineMs: 50_000,
+  /**
+   * Whole turn, under the route's maxDuration of 120s. Gemini 4 Hydrogen
+   * takes 15 to 30 s a round, so a plan can need most of a minute.
+   */
+  deadlineMs: 110_000,
 } as const;
 
 type BetaMessageParam = Anthropic.Beta.BetaMessageParam;
@@ -37,11 +41,15 @@ export type RunTurnInput = {
   append?: typeof appendMessage;
   /** Defaults to Claude Sonnet 5.5, called directly. */
   model?: PlannerModel;
+  /** Answers for the rest of the turn when `model` fails or declines. */
+  backup?: PlannerModel | null;
   env: {
     /** For Claude called directly. */
     ANTHROPIC_API_KEY?: string;
     /** For a model called through Vercel AI Gateway: an API key or the deployment's OIDC token. */
     AI_GATEWAY_TOKEN?: string;
+    /** For Gemini called directly. */
+    GEMINI_API_KEY?: string;
     LITEAPI_KEY?: string;
     LITEAPI_WHITELABEL_URL?: string;
     LITEAPI_MARGIN_PERCENT?: string;
@@ -64,18 +72,24 @@ export function usageLine(u: TurnUsage, model: PlannerModel = plannerModel(undef
   );
 }
 
+/** Tokens per model that answered in a turn. */
+type UsageByModel = Map<string, { model: PlannerModel; usage: TurnUsage }>;
+
 export async function runPlannerTurn(input: RunTurnInput): Promise<void> {
-  const usage: TurnUsage = { rounds: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const usage: UsageByModel = new Map();
   try {
     await runTurn(input, usage);
   } finally {
-    // One line per guest turn in the server logs, to keep an eye on cost.
-    if (usage.rounds > 0) console.info(usageLine(usage, input.model));
+    // One line per model per guest turn in the server logs, to keep an eye on cost.
+    for (const { model, usage: u } of usage.values()) if (u.rounds > 0) console.info(usageLine(u, model));
   }
 }
 
 function clientFor(model: PlannerModel, env: RunTurnInput["env"]): Anthropic {
-  if (!model.viaGateway) return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
+  if (model.provider === "anthropic") {
+    if (!env.ANTHROPIC_API_KEY) throw new Error("No Anthropic API key for " + model.id);
+    return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 1 });
+  }
   // Never let the SDK fall back to ANTHROPIC_API_KEY here: that key must not
   // be sent to another host.
   if (!env.AI_GATEWAY_TOKEN) throw new Error("No AI Gateway credential for " + model.id);
@@ -110,32 +124,147 @@ function modelOptions(model: PlannerModel) {
           // and a refinement within five minutes, reads earlier messages from
           // the cache instead of paying full price for them again.
           cache_control: { type: "ephemeral" as const },
+        }),
+    ...(model.serverFallback
+      ? {
           // On a refusal, the API re-runs the request on a fallback model it
           // picks, so a guest is not left with nothing.
           betas: ["server-side-fallback-2026-07-01"],
           fallbacks: "default" as const,
-        }),
+        }
+      : {}),
   };
 }
 
-async function runTurn(input: RunTurnInput, usage: TurnUsage): Promise<void> {
-  const { sessionId, send, env } = input;
-  const append = input.append ?? appendMessage;
-  const model = input.model ?? plannerModel(undefined);
+type ToolUse = { id: string; name: string; input: unknown };
+
+/** One model reply, in the stored (Anthropic) format, whichever model wrote it. */
+type Round = {
+  content: Anthropic.Beta.BetaContentBlockParam[];
+  toolUses: ToolUse[];
+  stopReason: string | null;
+  usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
+};
+
+type Responder = {
+  model: PlannerModel;
+  round: (messages: BetaMessageParam[], signal: AbortSignal, onText: (delta: string) => void) => Promise<Round>;
+};
+
+/** How to get one round from a model. Throws when its credential is missing. */
+function responderFor(model: PlannerModel, env: RunTurnInput["env"], destinations: Destination[]): Responder {
+  if (model.provider === "google") {
+    const apiKey = env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error("No Gemini API key for " + model.id);
+    const system = `${CONCIERGE_PROMPT}\n\n${destinationsPrompt(destinations)}`;
+    // This turn's thought signatures, by tool-use id: Gemini wants them back.
+    const signatures = new Map<string, string>();
+    return {
+      model,
+      round: async (messages, signal, onText) => {
+        const reply = await geminiRound({
+          model: model.id,
+          apiKey,
+          system,
+          tools: PLANNER_TOOLS,
+          messages,
+          maxTokens: LIMITS.maxOutputTokens,
+          signatures,
+          signal,
+          onText,
+        });
+        return {
+          content: reply.content,
+          toolUses: reply.content.filter((b): b is Extract<typeof b, { type: "tool_use" }> => b.type === "tool_use"),
+          stopReason: reply.stopReason,
+          usage: { ...reply.usage, cacheWrite: 0 },
+        };
+      },
+    };
+  }
+
   const client = clientFor(model, env);
   const tools = toolsFor(model);
-
-  const deadline = AbortSignal.timeout(LIMITS.deadlineMs);
-  const signal = AbortSignal.any([input.signal, deadline]);
-
   const system: Anthropic.Beta.BetaTextBlockParam[] = [
     { type: "text", text: CONCIERGE_PROMPT },
     {
       type: "text",
-      text: destinationsPrompt(input.destinations),
+      text: destinationsPrompt(destinations),
       ...(model.isClaude ? { cache_control: { type: "ephemeral" as const } } : {}),
     },
   ];
+  return {
+    model,
+    round: async (messages, signal, onText) => {
+      const stream = client.beta.messages.stream(
+        {
+          model: model.id,
+          max_tokens: LIMITS.maxOutputTokens,
+          system,
+          tools,
+          messages,
+          // Low effort: the model still thinks when it needs to, but keeps it
+          // short. Planning from search results needs little, and thinking is
+          // billed as output.
+          output_config: { effort: "low" },
+          ...modelOptions(model),
+        },
+        { signal },
+      );
+      stream.on("text", onText);
+      const message = await stream.finalMessage();
+      return {
+        content: message.content,
+        toolUses: message.content.filter((b): b is BetaToolUseBlock => b.type === "tool_use"),
+        stopReason: message.stop_reason,
+        usage: {
+          input: message.usage.input_tokens,
+          output: message.usage.output_tokens,
+          cacheRead: message.usage.cache_read_input_tokens ?? 0,
+          cacheWrite: message.usage.cache_creation_input_tokens ?? 0,
+        },
+      };
+    },
+  };
+}
+
+const describe = (err: unknown) => (err instanceof Error ? `${err.name}: ${err.message}` : String(err)).slice(0, 300);
+
+async function runTurn(input: RunTurnInput, usage: UsageByModel): Promise<void> {
+  const { sessionId, send, env } = input;
+  const append = input.append ?? appendMessage;
+  const primary = input.model ?? plannerModel(undefined);
+  const backup = input.backup ?? null;
+
+  // The configured model answers; the backup takes over for the rest of the
+  // turn when it is not set up, fails, or declines. Once per turn.
+  let active: Responder;
+  let switched = false;
+  try {
+    active = responderFor(primary, env, input.destinations);
+  } catch (err) {
+    if (!backup) throw err;
+    console.error(`[planner] ${primary.id} is not set up (${describe(err)}); answering with ${backup.id}`);
+    active = responderFor(backup, env, input.destinations);
+    switched = true;
+  }
+  const switchToBackup = (reason: string): boolean => {
+    if (switched || !backup) return false;
+    let next: Responder;
+    try {
+      next = responderFor(backup, env, input.destinations);
+    } catch (err) {
+      console.error(`[planner] ${active.model.id} ${reason}, and the backup is not set up (${describe(err)})`);
+      return false;
+    }
+    console.warn(`[planner] ${active.model.id} ${reason}; answering with ${backup.id}`);
+    active = next;
+    switched = true;
+    return true;
+  };
+
+  const deadline = AbortSignal.timeout(LIMITS.deadlineMs);
+  const signal = AbortSignal.any([input.signal, deadline]);
 
   const now = new Date();
   const today = now.toLocaleDateString("en-CA", { timeZone: "Africa/Tunis" });
@@ -156,26 +285,9 @@ async function runTurn(input: RunTurnInput, usage: TurnUsage): Promise<void> {
   let toolCalls = 0;
 
   for (let round = 0; round < LIMITS.maxRounds; round++) {
-    const stream = client.beta.messages.stream(
-      {
-        model: model.id,
-        max_tokens: LIMITS.maxOutputTokens,
-        system,
-        tools,
-        messages,
-        // Low effort: the model still thinks when it needs to, but keeps it
-        // short. Planning from search results needs little, and thinking is
-        // billed as output.
-        output_config: { effort: "low" },
-        ...modelOptions(model),
-      },
-      { signal },
-    );
-    stream.on("text", (delta) => send({ type: "text", delta }));
-
-    let message: Anthropic.Beta.BetaMessage;
+    let reply: Round;
     try {
-      message = await stream.finalMessage();
+      reply = await active.round(messages, signal, (delta) => send({ type: "text", delta }));
     } catch (err) {
       if (signal.aborted) {
         send({
@@ -187,26 +299,39 @@ async function runTurn(input: RunTurnInput, usage: TurnUsage): Promise<void> {
         });
         return;
       }
+      // The same round again, on the backup.
+      if (switchToBackup(`failed (${describe(err)})`)) {
+        round--;
+        continue;
+      }
       throw err;
     }
 
-    usage.rounds++;
-    usage.input += message.usage.input_tokens;
-    usage.output += message.usage.output_tokens;
-    usage.cacheRead += message.usage.cache_read_input_tokens ?? 0;
-    usage.cacheWrite += message.usage.cache_creation_input_tokens ?? 0;
+    const counted = usage.get(active.model.id) ?? { model: active.model, usage: { rounds: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+    usage.set(active.model.id, counted);
+    counted.usage.rounds++;
+    counted.usage.input += reply.usage.input;
+    counted.usage.output += reply.usage.output;
+    counted.usage.cacheRead += reply.usage.cacheRead;
+    counted.usage.cacheWrite += reply.usage.cacheWrite;
 
-    messages.push({ role: "assistant", content: message.content });
-    const toolUses = message.content.filter((b): b is BetaToolUseBlock => b.type === "tool_use");
-    await append(sessionId, { role: "assistant", content: message.content, toolCalls: toolUses.length });
+    // A model without the API's own fallback hands a declined request to the backup.
+    if (reply.stopReason === "refusal" && !active.model.serverFallback && switchToBackup("declined the request")) {
+      round--;
+      continue;
+    }
 
-    if (message.stop_reason === "refusal") {
+    messages.push({ role: "assistant", content: reply.content });
+    const toolUses = reply.toolUses;
+    await append(sessionId, { role: "assistant", content: reply.content, toolCalls: toolUses.length });
+
+    if (reply.stopReason === "refusal") {
       send({ type: "error", message: "I'm not able to help with that request. Please try describing your trip differently.", retryable: false });
       return;
     }
-    if (message.stop_reason === "pause_turn") continue;
+    if (reply.stopReason === "pause_turn") continue;
     if (toolUses.length === 0) {
-      if (message.stop_reason === "max_tokens") {
+      if (reply.stopReason === "max_tokens") {
         send({ type: "error", message: "The reply was cut short. Please try again.", retryable: true });
       }
       return;
@@ -214,7 +339,7 @@ async function runTurn(input: RunTurnInput, usage: TurnUsage): Promise<void> {
 
     // Every tool_use needs a tool_result, even when we decline to run it,
     // or the conversation cannot continue on the next turn.
-    const truncated = message.stop_reason === "max_tokens";
+    const truncated = reply.stopReason === "max_tokens";
     const outcomes = await Promise.all(
       toolUses.map(async (use): Promise<ToolOutcome> => {
         const label = toolLabel(use.name, use.input, input.destinations);

@@ -4,7 +4,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { loadDestinations } from "@/lib/planner/data";
 import { runPlannerTurn } from "@/lib/planner/run";
-import { plannerModel } from "@/lib/planner/model";
+import { backupModel, plannerModel, type PlannerModel } from "@/lib/planner/model";
+import { GeminiError } from "@/lib/planner/gemini";
 import {
   createSession,
   hashIp,
@@ -21,7 +22,7 @@ import type { PlannerEvent } from "@/lib/planner/types";
 // browser only holds the session id.
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const MAX_BODY_BYTES = 8 * 1024;
 
@@ -65,15 +66,23 @@ function gatewayToken(req: Request): string | undefined {
 }
 
 export async function POST(req: Request) {
-  // Claude unless PLANNER_MODEL names a gateway model (see lib/planner/model.ts).
-  const model = plannerModel(process.env.PLANNER_MODEL);
-  const anthropicKey = model.viaGateway ? undefined : process.env.ANTHROPIC_API_KEY;
-  const aiGatewayToken = model.viaGateway ? gatewayToken(req) : undefined;
-  if (!anthropicKey && !aiGatewayToken) {
+  // Claude unless PLANNER_MODEL names another model; Claude Haiku stands in
+  // when it fails (see lib/planner/model.ts). Each key goes only to its own API.
+  const primary = plannerModel(process.env.PLANNER_MODEL);
+  const backup = backupModel(primary, process.env.PLANNER_BACKUP_MODEL);
+  const uses = (provider: PlannerModel["provider"]) => primary.provider === provider || backup?.provider === provider;
+  const anthropicKey = uses("anthropic") ? process.env.ANTHROPIC_API_KEY : undefined;
+  const aiGatewayToken = uses("gateway") ? gatewayToken(req) : undefined;
+  const geminiKey = uses("google") ? process.env.GEMINI_API_KEY : undefined;
+  const ready = (m: PlannerModel) =>
+    m.provider === "anthropic" ? Boolean(anthropicKey) : m.provider === "gateway" ? Boolean(aiGatewayToken) : Boolean(geminiKey);
+  const credentialName = (m: PlannerModel) =>
+    m.provider === "anthropic" ? "ANTHROPIC_API_KEY" : m.provider === "gateway" ? "AI_GATEWAY_API_KEY or a Vercel OIDC token" : "GEMINI_API_KEY";
+  if (!ready(primary) && !(backup && ready(backup))) {
     console.error(
-      model.viaGateway
-        ? `[planner] PLANNER_MODEL is ${model.id}, but there is no AI_GATEWAY_API_KEY or Vercel OIDC token`
-        : "[planner] ANTHROPIC_API_KEY is not set",
+      `[planner] ${primary.id} needs ${credentialName(primary)}` +
+        (backup ? `, and the backup ${backup.id} needs ${credentialName(backup)}` : "") +
+        "; neither is set",
     );
     return NextResponse.json({ error: "The planner is not available right now." }, { status: 503 });
   }
@@ -147,10 +156,12 @@ export async function POST(req: Request) {
           destinations,
           send,
           signal: req.signal,
-          model,
+          model: primary,
+          backup,
           env: {
             ANTHROPIC_API_KEY: anthropicKey,
             AI_GATEWAY_TOKEN: aiGatewayToken,
+            GEMINI_API_KEY: geminiKey,
             LITEAPI_KEY: process.env.LITEAPI_KEY,
             LITEAPI_WHITELABEL_URL: process.env.LITEAPI_WHITELABEL_URL,
             LITEAPI_MARGIN_PERCENT: process.env.LITEAPI_MARGIN_PERCENT,
@@ -160,7 +171,10 @@ export async function POST(req: Request) {
         await touchSession(id, guestTurns + 1);
       } catch (err) {
         console.error("[planner] turn failed:", err instanceof Error ? `${err.name}: ${err.message}` : err);
-        const busy = err instanceof Anthropic.RateLimitError || (err instanceof Anthropic.APIError && err.status === 529);
+        const busy =
+          err instanceof Anthropic.RateLimitError ||
+          (err instanceof Anthropic.APIError && err.status === 529) ||
+          (err instanceof GeminiError && (err.status === 429 || err.status === 503));
         send({
           type: "error",
           message: busy
