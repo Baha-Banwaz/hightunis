@@ -4,6 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { loadDestinations } from "@/lib/planner/data";
 import { runPlannerTurn } from "@/lib/planner/run";
+import { plannerModel } from "@/lib/planner/model";
 import {
   createSession,
   hashIp,
@@ -42,10 +43,31 @@ const tooMany = (retryAfterSeconds: number) =>
     { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
   );
 
+/**
+ * For a model called through Vercel AI Gateway: AI_GATEWAY_API_KEY if set,
+ * else the OIDC token Vercel adds to each request to a function (or, in local
+ * development, the one `vercel env pull` writes).
+ */
+function gatewayToken(req: Request): string | undefined {
+  return (
+    process.env.AI_GATEWAY_API_KEY ||
+    (process.env.VERCEL ? req.headers.get("x-vercel-oidc-token") : null) ||
+    process.env.VERCEL_OIDC_TOKEN ||
+    undefined
+  );
+}
+
 export async function POST(req: Request) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    console.error("[planner] ANTHROPIC_API_KEY is not set");
+  // Claude unless PLANNER_MODEL names a gateway model (see lib/planner/model.ts).
+  const model = plannerModel(process.env.PLANNER_MODEL);
+  const anthropicKey = model.viaGateway ? undefined : process.env.ANTHROPIC_API_KEY;
+  const aiGatewayToken = model.viaGateway ? gatewayToken(req) : undefined;
+  if (!anthropicKey && !aiGatewayToken) {
+    console.error(
+      model.viaGateway
+        ? `[planner] PLANNER_MODEL is ${model.id}, but there is no AI_GATEWAY_API_KEY or Vercel OIDC token`
+        : "[planner] ANTHROPIC_API_KEY is not set",
+    );
     return NextResponse.json({ error: "The planner is not available right now." }, { status: 503 });
   }
 
@@ -117,8 +139,10 @@ export async function POST(req: Request) {
           destinations,
           send,
           signal: req.signal,
+          model,
           env: {
-            ANTHROPIC_API_KEY: apiKey,
+            ANTHROPIC_API_KEY: anthropicKey,
+            AI_GATEWAY_TOKEN: aiGatewayToken,
             LITEAPI_KEY: process.env.LITEAPI_KEY,
             LITEAPI_WHITELABEL_URL: process.env.LITEAPI_WHITELABEL_URL,
             LITEAPI_MARGIN_PERCENT: process.env.LITEAPI_MARGIN_PERCENT,
