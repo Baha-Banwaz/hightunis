@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { STAY_PAGES } from "@/lib/page-paths";
 import { NextResponse, after } from "next/server";
 import { notifyIndexNow, pageUrlsFor } from "@/lib/indexnow";
 import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
@@ -25,7 +26,7 @@ async function authorised() {
 function refreshPages() {
   revalidatePath("/");
   revalidatePath("/listings");
-  revalidatePath("/listings/[id]", "page");
+  revalidatePath(STAY_PAGES, "page");
   revalidatePath("/sitemap.xml");
 }
 

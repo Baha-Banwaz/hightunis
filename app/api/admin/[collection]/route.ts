@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { BLOG_POST_PAGES, STAY_PAGES } from "@/lib/page-paths";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
 import { parseAdminPayload, inquiryFilterSchema } from "@/lib/validation";
@@ -363,7 +364,7 @@ function revalidateCollection(collection: string) {
     case "properties":
       revalidatePath("/");
       revalidatePath("/listings");
-      revalidatePath("/listings/[id]", "page");
+      revalidatePath(STAY_PAGES, "page");
       break;
     case "services":
       revalidatePath("/services");
@@ -375,7 +376,7 @@ function revalidateCollection(collection: string) {
       break;
     case "blog_posts":
       revalidatePath("/blog");
-      revalidatePath("/blog/[slug]", "page");
+      revalidatePath(BLOG_POST_PAGES, "page");
       break;
   }
 }
