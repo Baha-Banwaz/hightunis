@@ -153,6 +153,9 @@ test("alt texts: the caption when Nuitee gives one, else the town and the photo'
   // Categories that say nothing about the photo fall back to "photo N".
   assert.equal(captionLabel("other"), "");
   assert.equal(captionLabel(" Unknown "), "");
+  assert.equal(captionLabel("human"), "");
+  assert.equal(captionLabel("balance & terrace"), "balcony or terrace");
+  assert.equal(captionLabel("hotel room"), "room");
   assert.deepEqual(photoAlts(stay({ photo_captions: ["building", "other"] })).slice(0, 2), [
     "Dar El Jeld Hotel and Spa: building",
     "Dar El Jeld Hotel and Spa, Tunis: photo 2",
