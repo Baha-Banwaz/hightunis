@@ -343,12 +343,20 @@ const CAPTIONS: Record<string, string> = {
   food_drinks: "food and drinks",
   sports_activities: "sports and activities",
   "recepcion & lobby": "reception and lobby",
+  // Nuitee's own spelling of its balcony category.
+  "balance & terrace": "balcony or terrace",
+  // "Hotel" said of a villa or a dar would be wrong: the room, as such.
+  "hotel room": "room",
+  "hotel building": "building",
+  "hotel reception": "reception",
 };
 
 /** Categories that say nothing about the photo ("Dar Ben Gacem: other"): treated as no caption. */
 const EMPTY_CAPTIONS = new Set([
   "other", "others", "unknown", "misc", "miscellaneous", "general", "default", "none", "n/a", "na",
   "image", "images", "photo", "photos", "picture", "pictures", "property", "hotel",
+  // Nuitee's tag for photos with people in them.
+  "human", "humans", "people", "person",
 ]);
 
 export function captionLabel(caption: string | null | undefined): string {
