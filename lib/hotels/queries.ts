@@ -7,7 +7,8 @@ import { supabase } from "@/lib/supabase";
 import { logQueryError } from "@/lib/query-log";
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
 import { placeLine } from "@/lib/hotels/place";
-import { governorateName } from "@/lib/hotels/governorates";
+import { isGovernorate } from "@/lib/hotels/governorates";
+import { travellerPlace } from "@/lib/hotels/destination-names";
 import type { StayKind } from "@/lib/hotels/content";
 
 const CARD_COLUMNS =
@@ -94,9 +95,15 @@ export function destinationName(slug: string | null | undefined): string {
   return DESTINATION_SEED.find((d) => d.slug === slug)?.name ?? slug;
 }
 
-/** "Gammarth, Tunis": the town and its governorate (the planner destination for rows not yet placed). */
+/**
+ * Where a stay is, as travellers say it (destination-names.ts): "Taguermess,
+ * Djerba", "Hammamet, Nabeul", "Gammarth, Tunis". A row not yet placed in a
+ * governorate takes its planner destination.
+ */
 export function stayPlace(h: Pick<HotelRow, "city" | "governorate" | "destination_slug">): string {
-  return placeLine(h.city, governorateName(h.governorate) || destinationName(h.destination_slug));
+  return isGovernorate(h.governorate)
+    ? travellerPlace(h.city, h.governorate)
+    : placeLine(h.city, destinationName(h.destination_slug));
 }
 
 /** The label for a kind of stay, as the filters and badges say it. */

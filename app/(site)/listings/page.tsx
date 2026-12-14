@@ -5,6 +5,7 @@ import ListingCard from "@/app/components/ListingCard";
 import { LivePrice, LivePriceProvider } from "@/app/components/LivePrice";
 import { KIND_LABELS, collectionItems, ratingLine } from "@/lib/hotels/queries";
 import { GOVERNORATES } from "@/lib/hotels/governorates";
+import { regionLabel } from "@/lib/hotels/destination-names";
 import type { StayKind } from "@/lib/hotels/content";
 import ListingsFilter from "./ListingsFilter";
 
@@ -26,7 +27,8 @@ export default async function ListingsPage() {
   // south, as a guest reads the map.
   const regionOptions = GOVERNORATES.filter((g) => items.some((item) => item.region === g.slug)).map((g) => ({
     value: g.slug,
-    label: g.name,
+    // The name travellers know leads where there is one: "Djerba & Médenine".
+    label: regionLabel(g.slug),
   }));
   const typeOptions = KIND_ORDER.filter((k) => items.some((item) => item.type === k)).map((k) => ({
     value: k,

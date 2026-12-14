@@ -5,6 +5,9 @@
 // own governorate, and a town not listed keeps "<town>, <governorate>":
 // nothing is guessed from distances. Pure, for the server and the tests.
 
+import { governorateName } from "./governorates.ts";
+import { placeLine } from "./place.ts";
+
 export type KnownDestination = {
   name: string;
   /** Its governorate's slug, as in governorates.ts. */
@@ -18,6 +21,12 @@ export type KnownDestination = {
    * Nabeul"). Not for Djerba: travellers search for Djerba, not Médenine.
    */
   governorateAfter: boolean;
+  /**
+   * Whether it leads its governorate's name in the /listings region filter
+   * ("Djerba & Médenine"). The region still holds the governorate's other
+   * towns (Zarzis, Toujane), so the governorate stays in the label.
+   */
+  leadsRegion?: boolean;
 };
 
 export const KNOWN_DESTINATIONS: KnownDestination[] = [
@@ -32,13 +41,14 @@ export const KNOWN_DESTINATIONS: KnownDestination[] = [
       "Sidi Mahrez", "Ajim", "Guellala", "Sedouikech", "El May", "Mellita", "Tezdaine", "Cedriane", "Arkou",
     ],
     governorateAfter: false,
+    leadsRegion: true,
   },
-  { name: "Hammamet", governorate: "nabeul", governorateAfter: true },
+  { name: "Hammamet", governorate: "nabeul", governorateAfter: true, leadsRegion: true },
   { name: "Sousse", governorate: "sousse", towns: ["Port El Kantaoui", "El Kantaoui", "Kantaoui"], governorateAfter: false },
   { name: "Monastir", governorate: "monastir", towns: ["Skanes"], governorateAfter: false },
   { name: "Tozeur", governorate: "tozeur", governorateAfter: false },
-  { name: "Douz", governorate: "kebili", governorateAfter: true },
-  { name: "Tabarka", governorate: "jendouba", governorateAfter: true },
+  { name: "Douz", governorate: "kebili", governorateAfter: true, leadsRegion: true },
+  { name: "Tabarka", governorate: "jendouba", governorateAfter: true, leadsRegion: true },
   { name: "Sidi Bou Said", governorate: "tunis", spellings: ["Sidi Bousaid"], governorateAfter: true },
   { name: "La Marsa", governorate: "tunis", spellings: ["Marsa", "El Marsa"], governorateAfter: true },
   { name: "Gammarth", governorate: "tunis", spellings: ["Gamarth"], governorateAfter: true },
@@ -77,4 +87,29 @@ export function knownDestination(
     if ((destination.towns ?? []).map(fold).includes(t)) return { destination, how: "town" };
   }
   return null;
+}
+
+/**
+ * Where a stay is, as travellers say it: "Taguermess, Djerba", "Djerba
+ * Midun", "Hammamet, Nabeul", and "Zarzis, Médenine" for a town that is not
+ * part of a known destination. The place line on stay pages and cards, and
+ * the first place a stay's meta description names.
+ */
+export function travellerPlace(town: string | null | undefined, governorate: string | null | undefined): string {
+  const gov = governorateName(governorate);
+  const t = (town ?? "").replace(/\s+/g, " ").trim() || gov;
+  const match = knownDestination(town, governorate);
+  if (!match) return placeLine(t, gov);
+  const { destination: d, how } = match;
+  if (how === "town") return `${t}, ${d.name}`;
+  // The destination itself takes its usual spelling; a town named after it keeps its own.
+  const place = how === "itself" ? d.name : t;
+  return d.governorateAfter ? placeLine(place, gov) : place;
+}
+
+/** A governorate as the /listings region filter names it: "Djerba & Médenine", "Tunis". */
+export function regionLabel(governorate: string): string {
+  const gov = governorateName(governorate);
+  const lead = KNOWN_DESTINATIONS.find((d) => d.governorate === governorate && d.leadsRegion);
+  return lead && gov ? `${lead.name} & ${gov}` : gov;
 }
