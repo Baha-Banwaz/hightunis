@@ -10,6 +10,7 @@
 // database (seo.test.ts).
 
 import { descriptionBlocks, type StayKind } from "./content.ts";
+import { knownDestination } from "./destination-names.ts";
 import { governorateName } from "./governorates.ts";
 import { placeLine } from "./place.ts";
 
@@ -180,9 +181,41 @@ const fold = (s: string) =>
     .trim();
 
 /** The town for a title, unless the name already says it ("… Djerba" in Djerba). */
-function titlePlace(stay: Pick<SeoStay, "name" | "city" | "governorate">): string {
+/**
+ * Where a stay is, as travellers search for it (destination-names.ts):
+ * "Taguermess, Djerba", not "Taguermess, Médenine".
+ * - title: the places a title can name, best first, leaving out what the
+ *   stay's name already says ("Seabel Rym Beach Djerba, Taguermess").
+ * - description: the places a description can name, best first.
+ * - locality and region: the JSON-LD address.
+ */
+function stayPlaces(stay: Pick<SeoStay, "name" | "city" | "governorate">): {
+  title: string[];
+  description: string[];
+  locality: string;
+  region: string;
+} {
   const t = town(stay);
-  return t && !` ${fold(stay.name)} `.includes(` ${fold(t)} `) ? t : "";
+  const gov = governorateName(stay.governorate);
+  const match = knownDestination(stay.city, stay.governorate);
+  const inName = (part: string) => ` ${fold(stay.name)} `.includes(` ${fold(part)} `);
+  const titles = (...options: string[][]) => [...new Set(options.map((parts) => parts.filter((p) => p && !inName(p)).join(", ")))];
+  const unique = (...places: string[]) => [...new Set(places.filter(Boolean))];
+  if (!match) {
+    return { title: titles([t]), description: unique(placeLine(t, gov), t), locality: t, region: gov !== t ? gov : "" };
+  }
+  const { destination: d, how } = match;
+  if (how === "town") {
+    return { title: titles([t, d.name], [d.name]), description: [`${t}, ${d.name}`, d.name], locality: t, region: d.name };
+  }
+  // The destination itself takes its usual spelling; a town named after it keeps its own.
+  const place = how === "itself" ? d.name : t;
+  return {
+    title: titles([place]),
+    description: d.governorateAfter ? unique(placeLine(place, gov), place) : [place],
+    locality: place,
+    region: how === "named" ? d.name : d.governorateAfter && gov !== place ? gov : "",
+  };
 }
 
 /**
@@ -233,15 +266,27 @@ function withBrand(title: string): string {
 export function stayTitle(stay: SeoStay): string {
   const custom = clean(stay.seo_title);
   if (custom) return withBrand(custom);
-  const place = titlePlace(stay);
-  const base = place ? `${clean(stay.name)}, ${place}` : clean(stay.name);
-  for (const phrase of typePhrases(stay)) {
-    const title = withBrand(`${base}: ${phrase}`);
-    if (title.length <= TITLE_MAX) return title;
+  const name = clean(stay.name);
+  const bases = stayPlaces(stay).title.map((place) => (place ? `${name}, ${place}` : name));
+  // A telling phrase ("beachfront guest house") beats a small town ("Aghir,
+  // Djerba" gives way to "Djerba"); the plain noun comes last. Within each,
+  // the fullest place first.
+  const phrases = typePhrases(stay);
+  const noun = stayNoun(stay);
+  const plain = (p: string) => p === noun || p === SHORT_NOUNS[noun];
+  for (const tier of [phrases.filter((p) => !plain(p)), phrases.filter(plain)]) {
+    for (const base of bases) {
+      for (const phrase of tier) {
+        const title = withBrand(`${base}: ${phrase}`);
+        if (title.length <= TITLE_MAX) return title;
+      }
+    }
   }
-  // A long name: with its town up to about 65, else without it if that fits.
-  const bare = withBrand(clean(stay.name));
-  return withBrand(base).length > TITLE_SOFT_MAX && bare.length <= TITLE_MAX ? bare : withBrand(base);
+  // A long name: with its place up to about 65, else a shorter place, else the name alone.
+  if (withBrand(bases[0]!).length <= TITLE_SOFT_MAX) return withBrand(bases[0]!);
+  const fits = bases.find((base) => withBrand(base).length <= TITLE_MAX);
+  const bare = withBrand(name);
+  return fits ? withBrand(fits) : bare.length <= TITLE_MAX ? bare : withBrand(bases[0]!);
 }
 
 /** The standout facts, best first, as they read after "with". */
@@ -280,8 +325,7 @@ function descriptionVariants(stay: SeoStay): string[] {
   const stars = starCount(stay);
   const noun = stayNoun(stay);
   const name = clean(stay.name);
-  const t = town(stay);
-  const wide = placeLine(t, governorateName(stay.governorate));
+  const places = stayPlaces(stay).description;
   const ending = bookingLine(stay);
   // Closing lines about our service, true of every stay of the kind, for a description that is still short.
   const fillers =
@@ -307,7 +351,7 @@ function descriptionVariants(stay: SeoStay): string[] {
   // Fewer adjectives only when a long name leaves no room for them.
   for (let a = adjectives.length; a >= 0; a--) {
     const phrase = [...adjectives.slice(0, a), noun].join(" ");
-    for (const where of wide !== t ? [wide, t] : [t]) {
+    for (const where of places) {
       for (let n = Math.min(3, all.length); n >= 0; n--) {
         const lead = `${name} is ${article(phrase)} ${phrase}${where ? ` in ${where}` : ""}`;
         const sentence = `${lead}${n ? ` with ${list(all.slice(0, n))}` : ""}.`;
@@ -433,7 +477,7 @@ export function schemaType(stay: Pick<SeoStay, "kind" | "hotel_type_id">): "Hote
  */
 export function stayJsonLd(stay: SeoStay, siteUrl: string) {
   const amenities = amenityNames(stay.facilities);
-  const locality = town(stay);
+  const { locality, region } = stayPlaces(stay);
   const street = clean(stay.address);
   return {
     "@context": "https://schema.org",
@@ -446,6 +490,7 @@ export function stayJsonLd(stay: SeoStay, siteUrl: string) {
       "@type": "PostalAddress",
       ...(street ? { streetAddress: street } : {}),
       ...(locality ? { addressLocality: locality } : {}),
+      ...(region ? { addressRegion: region } : {}),
       addressCountry: "TN",
     },
     ...(amenities.length

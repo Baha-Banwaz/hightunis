@@ -56,10 +56,13 @@ test("the title: name, town and type phrase, under 65 characters", () => {
 });
 
 test("a long name drops the type phrase, then the town, to stay near 65 characters", () => {
-  const long = stayTitle(stay({ name: "Iberostar Selection Diar El Andalous", city: "Port El Kantaoui", governorate: "sousse" }));
-  assert.equal(long, "Iberostar Selection Diar El Andalous, Port El Kantaoui | HighTunis");
-  const longer = stayTitle(stay({ name: "TUI BLUE Scheherazade Adults Only - All Inclusive", city: "Port El Kantaoui", governorate: "sousse" }));
+  const long = stayTitle(stay({ name: "Iberostar Selection Diar El Andalous", city: "Ouled Yaneg", governorate: "sfax" }));
+  assert.equal(long, "Iberostar Selection Diar El Andalous, Ouled Yaneg | HighTunis");
+  const longer = stayTitle(stay({ name: "TUI BLUE Scheherazade Adults Only - All Inclusive", city: "Ouled Yaneg", governorate: "sfax" }));
   assert.equal(longer, "TUI BLUE Scheherazade Adults Only - All Inclusive | HighTunis");
+  // A town of a known destination: the destination and a phrase before the town alone.
+  const kantaoui = stayTitle(stay({ name: "Iberostar Selection Diar El Andalous", city: "Port El Kantaoui", governorate: "sousse" }));
+  assert.equal(kantaoui, "Iberostar Selection Diar El Andalous, Sousse: hotel | HighTunis");
   // Too long even alone: kept whole, never cut.
   const longest = "Villa Le Domaine Djerba Piscine Chauffée sans vis à vis";
   assert.equal(stayTitle(stay({ name: longest, city: "Mezraya", governorate: "medenine" })), `${longest}, Mezraya | HighTunis`);
@@ -191,6 +194,38 @@ test("JSON-LD: the right type, real fields only, and no ratings, stars or coordi
   assert.deepEqual(bare.address, { "@type": "PostalAddress", addressCountry: "TN" });
   assert.equal("amenityFeature" in bare, false);
   assert.equal("checkinTime" in bare, false);
+});
+
+test("places travellers search for: Djerba, not Médenine; the destination before a small town", () => {
+  const djerba = (over: Partial<SeoStay>) =>
+    stay({ name: "Dar Rita", kind: "dar", hotel_type_id: 216, stars: null, city: "Houmt Souk", governorate: "medenine", ...over });
+  assert.equal(stayTitle(djerba({})), "Dar Rita, Houmt Souk, Djerba: guest house | HighTunis");
+  assert.match(stayDescription(djerba({})), / in Houmt Souk, Djerba /);
+  assert.doesNotMatch(stayDescription(djerba({})), /Médenine/);
+  assert.deepEqual(stayJsonLd(djerba({ address: null }), "").address, {
+    "@type": "PostalAddress",
+    addressLocality: "Houmt Souk",
+    addressRegion: "Djerba",
+    addressCountry: "TN",
+  });
+  // The name says Djerba already: the town alone.
+  assert.equal(
+    stayTitle(djerba({ name: "Seabel Rym Beach Djerba", kind: "hotel", hotel_type_id: 206, stars: 4, city: "Taguermess", facilities: ["Beachfront"] })),
+    "Seabel Rym Beach Djerba, Taguermess: beach resort | HighTunis",
+  );
+  // No room for the town and a telling phrase: the destination keeps the phrase.
+  assert.equal(
+    stayTitle(djerba({ name: "Menzel Sonia Caja", city: "Aghir", facilities: ["Beachfront"] })),
+    "Menzel Sonia Caja, Djerba: beachfront guest house | HighTunis",
+  );
+  // A mainland town of Médenine keeps its governorate.
+  const mainland = djerba({ name: "Dar Mamina", city: "Sidi ash Shammakh", address: null });
+  assert.match(stayDescription(mainland), / in Sidi ash Shammakh, Médenine /);
+  assert.equal((stayJsonLd(mainland, "").address as Record<string, string>).addressRegion, "Médenine");
+  // The destination itself: its governorate as the region, as before.
+  const hammamet = stay({ name: "La Badira", city: "Hammamet", governorate: "nabeul", address: null });
+  assert.equal(stayTitle(hammamet), "La Badira, Hammamet: 5-star hotel | HighTunis");
+  assert.equal((stayJsonLd(hammamet, "").address as Record<string, string>).addressRegion, "Nabeul");
 });
 
 test("amenities are the facilities' own names, at most 10", () => {

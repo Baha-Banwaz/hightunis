@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import HoverGallery from "./HoverGallery";
+import { RATING_LABEL } from "@/lib/hotels/queries";
 import { ArrowRight } from "lucide-react";
 
 export interface ListingCardProps {
@@ -58,7 +59,7 @@ export default function ListingCard({
         </h3>
         {rating && (
           <span className="text-xs font-bold tracking-widest text-black/60">
-            <span className="sr-only">Guest rating </span>
+            <span className="sr-only">{RATING_LABEL}: </span>
             {rating}
           </span>
         )}
