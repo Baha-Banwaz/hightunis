@@ -10,9 +10,8 @@
 // database (seo.test.ts).
 
 import { descriptionBlocks, type StayKind } from "./content.ts";
-import { knownDestination } from "./destination-names.ts";
+import { knownDestination, travellerPlace } from "./destination-names.ts";
 import { governorateName } from "./governorates.ts";
-import { placeLine } from "./place.ts";
 
 export const BRAND = "HighTunis";
 export const TITLE_MAX = 65;
@@ -200,19 +199,20 @@ function stayPlaces(stay: Pick<SeoStay, "name" | "city" | "governorate">): {
   const match = knownDestination(stay.city, stay.governorate);
   const inName = (part: string) => ` ${fold(stay.name)} `.includes(` ${fold(part)} `);
   const titles = (...options: string[][]) => [...new Set(options.map((parts) => parts.filter((p) => p && !inName(p)).join(", ")))];
-  const unique = (...places: string[]) => [...new Set(places.filter(Boolean))];
+  // The page's own place line first ("Taguermess, Djerba"), then a shorter one.
+  const description = (shorter: string) => [...new Set([travellerPlace(stay.city, stay.governorate), shorter].filter(Boolean))];
   if (!match) {
-    return { title: titles([t]), description: unique(placeLine(t, gov), t), locality: t, region: gov !== t ? gov : "" };
+    return { title: titles([t]), description: description(t), locality: t, region: gov !== t ? gov : "" };
   }
   const { destination: d, how } = match;
   if (how === "town") {
-    return { title: titles([t, d.name], [d.name]), description: [`${t}, ${d.name}`, d.name], locality: t, region: d.name };
+    return { title: titles([t, d.name], [d.name]), description: description(d.name), locality: t, region: d.name };
   }
   // The destination itself takes its usual spelling; a town named after it keeps its own.
   const place = how === "itself" ? d.name : t;
   return {
     title: titles([place]),
-    description: d.governorateAfter ? unique(placeLine(place, gov), place) : [place],
+    description: description(place),
     locality: place,
     region: how === "named" ? d.name : d.governorateAfter && gov !== place ? gov : "",
   };
