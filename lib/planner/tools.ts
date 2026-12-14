@@ -14,6 +14,8 @@ import { parseMarginPercent, searchHotels, SupplierError } from "./liteapi.ts";
 import { experienceProviderFromEnv, type PartyPrice } from "./experiences.ts";
 import { loadDestinations, quoteTransferBetween, searchPartnerStays } from "./data.ts";
 import { planDraftSchema, repricePlan, SUBMIT_PLAN_INPUT_SCHEMA, type PlanDraft } from "./plan.ts";
+import { TtlCache } from "./ttl-cache.ts";
+import { hotelDetails } from "../hotels/liteapi-content.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
 
@@ -221,6 +223,35 @@ async function priceExperiencesForParty(draft: PlanDraft, ctx: ToolContext): Pro
   return prices;
 }
 
+/** Photos per stay card: enough for two weeks of quiet days without a repeat. */
+const GALLERY_SIZE = 10;
+/** A hotel's gallery barely changes: kept a day, so a refinement does not ask again. */
+const galleryCache = new TtlCache<string[]>(24 * 60 * 60 * 1000, 300);
+
+/**
+ * The photo galleries of the hotels in the plan, by stay ref, fetched while
+ * the experiences are priced. Only for the plan's quiet days, so a gallery
+ * that fails or is slow is left out and the card keeps the hotel's main photo.
+ */
+async function stayGalleries(draft: PlanDraft, ctx: ToolContext): Promise<Map<string, string[]>> {
+  const galleries = new Map<string, string[]>();
+  const apiKey = ctx.env.LITEAPI_KEY;
+  if (!apiKey) return galleries;
+  const jobs = draft.stays.map(async ({ ref }) => {
+    const item = ctx.ledger.get(ref);
+    if (item?.kind !== "hotel") return;
+    let photos = galleryCache.get(item.hotelId);
+    if (!photos) {
+      photos = (await hotelDetails(item.hotelId, { apiKey, timeoutMs: 4000, retries: 0 })).photos.slice(0, GALLERY_SIZE);
+      galleryCache.set(item.hotelId, photos);
+    }
+    if (photos.length) galleries.set(ref, photos);
+  });
+  const settled = await Promise.allSettled(jobs);
+  for (const r of settled) if (r.status === "rejected") console.error("[planner] hotel photos failed:", r.reason instanceof Error ? r.reason.message : r.reason);
+  return galleries;
+}
+
 function remember(ledger: Ledger, items: LedgerItem[]) {
   for (const item of items) ledger.set(item.ref, item);
 }
@@ -344,8 +375,8 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         }
         if (parsed.data.checkout <= parsed.data.checkin) return failure(label, "checkout must be after checkin.");
         const nameOf = (s: string) => destinations.find((d) => d.slug === s)?.name ?? s;
-        const partyPrices = await priceExperiencesForParty(parsed.data, ctx);
-        const { plan, dropped, unbookable } = repricePlan(parsed.data, ctx.ledger, nameOf, partyPrices);
+        const [partyPrices, galleries] = await Promise.all([priceExperiencesForParty(parsed.data, ctx), stayGalleries(parsed.data, ctx)]);
+        const { plan, dropped, unbookable } = repricePlan(parsed.data, ctx.ledger, nameOf, partyPrices, galleries);
         return {
           content: JSON.stringify({
             status: "shown_to_guest",

@@ -103,6 +103,7 @@ const liteapi = {
 };
 
 let liteCalls = 0;
+const galleryUrls: string[] = [];
 const fakeFetch = (async (input: any, init: any) => {
   const url = typeof input === "string" ? input : (input.url ?? String(input));
   if (url.includes("api.anthropic.com") || url.includes("ai-gateway.vercel.sh")) {
@@ -172,6 +173,11 @@ const fakeFetch = (async (input: any, init: any) => {
     }
     return message([{ type: "text", text: "Here is your plan. Shall I make it cheaper?" }], "end_turn");
   }
+  if (url.includes("api.liteapi.travel/v3.0/data/hotel?")) {
+    galleryUrls.push(url);
+    const hotelImages = ["pool", "lobby", "room"].map((n, i) => ({ url: `https://static.cupid.travel/h1-${n}.jpg`, defaultImage: i === 0 }));
+    return new Response(JSON.stringify({ data: { hotelImages } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   if (url.includes("api.liteapi.travel")) {
     liteCalls++;
     return new Response(JSON.stringify(liteapi), { status: 200, headers: { "content-type": "application/json" } });
@@ -235,7 +241,9 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
   assert.equal(byId.toolu_b.is_error, true, "partner stays fail gracefully when Supabase is down");
   assert.ok(!byId.toolu_c.is_error, "experiences: no key is a note, not an error");
   assert.equal(byId.toolu_d.is_error, true, "unknown destination rejected");
-  assert.equal(liteCalls, 1);
+  assert.equal(liteCalls, 1, "one rate search");
+  assert.equal(galleryUrls.length, 1, "and the chosen hotel's photos, once the plan is in");
+  assert.match(galleryUrls[0]!, /hotelId=h1/);
 
   // Events to the browser
   const text = events
@@ -246,6 +254,11 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
   const plan = (events.find((e) => e.type === "plan") as any).plan;
   assert.equal(plan.stays.length, 1, "invented ref dropped");
   assert.equal(plan.stays[0].totalEur, 540, "priced from the ledger at the retail rate");
+  assert.deepEqual(
+    plan.stays[0].photos,
+    ["pool", "lobby", "room"].map((n) => `https://static.cupid.travel/h1-${n}.jpg`),
+    "the hotel's gallery, for the quiet days",
+  );
   assert.equal(plan.stays[0].bookedBy, "partner_link");
   // Book goes through our link, which opens the checkout for this very room.
   assert.equal(

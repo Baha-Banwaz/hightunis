@@ -13,6 +13,8 @@ export type ContentOptions = {
   timeoutMs?: number;
   /** Multiplies the retry waits; 0 in tests. */
   retryDelayScale?: number;
+  /** Retries on 429 and 5xx, up to 3 (the default). 0 for a call a guest is waiting on. */
+  retries?: number;
 };
 
 const RETRY_DELAYS_MS = [800, 2000, 4000];
@@ -29,7 +31,7 @@ async function getJson(path: string, opts: ContentOptions): Promise<unknown> {
     });
     if (res.ok) return res.json();
     const retryable = res.status === 429 || res.status >= 500;
-    const delay = RETRY_DELAYS_MS[attempt];
+    const delay = attempt < (opts.retries ?? RETRY_DELAYS_MS.length) ? RETRY_DELAYS_MS[attempt] : undefined;
     // The body can echo the request; only the status is reported.
     if (!retryable || delay === undefined) throw new SupplierError(`LiteAPI answered ${res.status}`, res.status);
     await new Promise((r) => setTimeout(r, opts.retryDelayScale === 0 ? 0 : delay * (opts.retryDelayScale ?? 1)));
