@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   amenityNames,
   captionLabel,
+  estateDescription,
+  estateTitle,
   photoAlts,
   stayDescription,
   stayFacts,
@@ -185,4 +187,14 @@ test("amenities are the facilities' own names, at most 10", () => {
   const many = ["Adult only", "Beachfront", "Private beach area", "Infinity pool", "Rooftop pool", "Outdoor pool", "Indoor pool", "Swimming pool", "Full-service spa", "Hammam", "Restaurant", "Bar"];
   assert.equal(amenityNames(many).length, 10);
   assert.deepEqual(amenityNames(["Pool toys", "Private beach nearby"]), []);
+});
+
+test("our own estates: name, location and category, and the start of their own description", () => {
+  const estate = { name: "Villa Azure", location: "Sidi Bou Said", category: "Villas", description: "A white house above the bay. ".repeat(10) };
+  assert.equal(estateTitle(estate), "Villa Azure, Sidi Bou Said: villa | HighTunis");
+  assert.equal(estateTitle({ ...estate, seo_title: "Villa Azure by the sea" }), "Villa Azure by the sea | HighTunis");
+  const d = estateDescription(estate);
+  assert.ok(d.length <= 160 && d.endsWith("…"), d);
+  assert.equal(estateDescription({ ...estate, description: "Short." }), "Short.");
+  assert.equal(estateDescription({ ...estate, seo_description: "By hand." }), "By hand.");
 });

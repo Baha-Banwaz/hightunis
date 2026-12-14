@@ -8,7 +8,8 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 // Catalog rhythm: images take different frames like a printed lookbook
 const ASPECTS = ["4 / 3", "3 / 4", "16 / 10", "1 / 1", "4 / 5"];
 
-export default function PropertyGallery({ images, name }: { images: string[]; name: string }) {
+/** `alts`: one alt text per image (lib/hotels/seo.ts photoAlts); else "<name>: photo N". */
+export default function PropertyGallery({ images, name, alts }: { images: string[]; name: string; alts?: string[] }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const drag = useRef({ active: false, startX: 0, scrollLeft: 0, moved: false });
@@ -81,7 +82,7 @@ export default function PropertyGallery({ images, name }: { images: string[]; na
           >
             <Image
               src={src}
-              alt={`${name}, photograph ${i + 1} of ${count}`}
+              alt={alts?.[i] || `${name}: photo ${i + 1}`}
               fill
               sizes="(max-width: 768px) 90vw, 70vw"
               className="object-cover pointer-events-none"

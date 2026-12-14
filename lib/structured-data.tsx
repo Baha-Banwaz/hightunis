@@ -1,4 +1,5 @@
 import { SITE_CONFIG, SITE_URL } from "./site-config";
+import { stayJsonLd, type SeoStay } from "./hotels/seo";
 
 /**
  * JSON-LD. Every value here is either a verified fact from the site or is
@@ -98,41 +99,38 @@ export function articleSchema(post: {
 
 /**
  * A stay the site lists (from Nuitee's content): a Hotel, a BedAndBreakfast
- * (dars, guest houses) or a LodgingBusiness (villas, homes). Only what
- * Nuitee gives: name, address as one line, coordinates and, for hotels, the
- * official star rating.
- * Guest review scores are Nuitee's aggregate, not reviews collected here, so
- * they are not claimed as aggregateRating.
+ * (dars, guest houses) or a LodgingBusiness (villas, homes, tent camps), built
+ * by lib/hotels/seo.ts from the stored data only. No geo (no page shows a
+ * map), no starRating (Nuitee doesn't say its stars are the official
+ * classification), and no aggregateRating or review: the guest scores come
+ * from other sites, which Google forbids marking up as ours.
  */
-export function hotelSchema(hotel: {
-  kind?: "hotel" | "dar" | "home";
+export function staySchema(stay: SeoStay) {
+  return stayJsonLd(stay, SITE_URL);
+}
+
+/**
+ * One of our own estates (public.properties): the same rules, from the
+ * fields the admin fills in.
+ */
+export function estateSchema(estate: {
   name: string;
   slug: string;
-  address: string | null;
-  city: string | null;
-  lat: number | string | null;
-  lng: number | string | null;
-  stars: number | string | null;
-  photos: string[] | null;
+  location: string | null;
+  description: string;
+  images: string[];
 }) {
-  const lat = Number(hotel.lat);
-  const lng = Number(hotel.lng);
-  const stars = Number(hotel.stars);
   return {
     "@context": "https://schema.org",
-    "@type": hotel.kind === "dar" ? "BedAndBreakfast" : hotel.kind === "home" ? "LodgingBusiness" : "Hotel",
-    name: hotel.name,
-    url: `${SITE_URL}/listings/${hotel.slug}`,
-    image: (hotel.photos ?? []).slice(0, 3),
+    "@type": "LodgingBusiness",
+    name: estate.name,
+    url: `${SITE_URL}/listings/${estate.slug}`,
+    description: estate.description,
+    image: estate.images.map((src) => (src.startsWith("/") ? `${SITE_URL}${src}` : src)).filter((src) => /^https:\/\//.test(src)).slice(0, 5),
     address: {
       "@type": "PostalAddress",
-      ...(hotel.address ? { streetAddress: hotel.address } : {}),
-      ...(hotel.city ? { addressLocality: hotel.city } : {}),
+      ...(estate.location ? { addressLocality: estate.location } : {}),
       addressCountry: "TN",
     },
-    ...(hotel.lat !== null && hotel.lng !== null && Number.isFinite(lat) && Number.isFinite(lng)
-      ? { geo: { "@type": "GeoCoordinates", latitude: lat, longitude: lng } }
-      : {}),
-    ...((hotel.kind ?? "hotel") === "hotel" && Number.isFinite(stars) && stars > 0 ? { starRating: { "@type": "Rating", ratingValue: stars } } : {}),
   };
 }

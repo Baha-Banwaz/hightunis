@@ -440,3 +440,38 @@ export function stayJsonLd(stay: SeoStay, siteUrl: string) {
     ...(stay.checkout_time ? { checkoutTime: stay.checkout_time } : {}),
   };
 }
+
+/** One of our own estates (public.properties), as its page's title and description read it. */
+export type SeoEstate = {
+  name: string;
+  location: string | null;
+  /** The admin's category: "Villas", "Hotels", "Yachts", "Restaurants". */
+  category: string | null;
+  description: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
+};
+
+/** "<Name>, <Location>: villa | HighTunis", within 65 characters, as for the stays. */
+export function estateTitle(estate: SeoEstate): string {
+  const custom = clean(estate.seo_title);
+  if (custom) return withBrand(custom);
+  const name = clean(estate.name);
+  const place = clean(estate.location);
+  const base = place && !` ${fold(name)} `.includes(` ${fold(place)} `) ? `${name}, ${place}` : name;
+  const noun = clean(estate.category).toLowerCase().replace(/s$/, "");
+  for (const title of [noun ? withBrand(`${base}: ${noun}`) : "", withBrand(base), withBrand(name)]) {
+    if (title && title.length <= TITLE_MAX) return title;
+  }
+  return withBrand(base);
+}
+
+/** The admin's seo_description, else the start of the estate's own description, cut at a word. */
+export function estateDescription(estate: SeoEstate): string {
+  const custom = clean(estate.seo_description);
+  if (custom) return custom;
+  const text = clean(estate.description);
+  if (text.length <= DESCRIPTION_MAX) return text;
+  const cut = text.slice(0, DESCRIPTION_MAX - 1);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 100 ? cut.lastIndexOf(" ") : cut.length).replace(/[\s,;:.-]+$/, "")}…`;
+}
