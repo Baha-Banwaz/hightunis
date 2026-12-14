@@ -5,7 +5,7 @@ import { JsonLd, breadcrumbSchema, staySchema } from "@/lib/structured-data";
 import { brandSafe } from "@/app/components/Brand";
 import { descriptionBlocks, facilityHighlights } from "@/lib/hotels/content";
 import { photoAlts } from "@/lib/hotels/seo";
-import { ratingLine, stayBadge, stayPlace, type HotelPageRow } from "@/lib/hotels/queries";
+import { RATING_LABEL, ratingLine, stayBadge, stayPlace, type HotelPageRow } from "@/lib/hotels/queries";
 import PropertyGallery from "./PropertyGallery";
 import HotelBooking from "./HotelBooking";
 
@@ -59,9 +59,15 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
               {stayBadge(hotel)}
             </span>
             {rating && (
-              <span className="text-2xl md:text-3xl font-bold tracking-tight">
-                <span className="sr-only">Guest rating </span>
-                {rating}
+              // Nuitee gives the score and the count, not the site the reviews come from.
+              <span className="flex flex-col items-start md:items-end gap-1">
+                <span className="text-2xl md:text-3xl font-bold tracking-tight">
+                  <span className="sr-only">{RATING_LABEL}: </span>
+                  {rating}
+                </span>
+                <span aria-hidden className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">
+                  {RATING_LABEL}
+                </span>
               </span>
             )}
           </div>

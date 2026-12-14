@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { homepageItems, ratingLine } from "@/lib/hotels/queries";
+import { RATING_LABEL, homepageItems, ratingLine } from "@/lib/hotels/queries";
 import { LivePrice, LivePriceProvider } from "@/app/components/LivePrice";
 // Imported directly, not through next/dynamic. framer-motion is already in a
 // chunk of its own with this component, and on other routes that chunk is only
@@ -81,7 +81,7 @@ export default async function Home() {
                       <h3 className="text-xl md:text-2xl font-medium tracking-[-0.02em] text-black group-hover:text-black/50 transition-colors duration-300">{item.title}</h3>
                       {rating && (
                         <span className="text-[11px] font-bold tracking-[1px] text-black/60">
-                          <span className="sr-only">Guest rating </span>
+                          <span className="sr-only">{RATING_LABEL}: </span>
                           {rating}
                         </span>
                       )}

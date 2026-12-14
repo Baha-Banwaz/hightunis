@@ -124,6 +124,12 @@ export function stayBadge(h: Pick<HotelRow, "kind" | "stars">): string {
 }
 
 /** "9.2 · 1,956 reviews", or null when Nuitee has no rating. */
+/**
+ * What the guest rating is labelled with: Nuitee (LiteAPI) gives the score
+ * and the number of reviews, not the site they come from.
+ */
+export const RATING_LABEL = "Guest rating from our booking partner";
+
 export function ratingLine(rating: number | string | null, reviews: number | null): string | null {
   const r = toNum(rating);
   if (!r) return null;
