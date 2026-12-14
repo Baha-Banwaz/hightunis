@@ -46,6 +46,8 @@ export type FeedHotel = {
   liteapiId: string;
   name: string;
   kind: StayKind;
+  /** Nuitee's hotelTypeId (204 hotels, 206 resorts, 227 riads, ...): the kind, in detail. */
+  hotelTypeId: number | null;
   city: string | null;
   /** Null only for bad coordinates; such stays are never shown. */
   governorate: string | null;
@@ -67,7 +69,12 @@ export type FeedHotel = {
 export type HotelDetails = {
   description: string[];
   photos: string[];
+  /** Nuitee's caption of each photo ("pool", "building"), "" for none: same order as photos. */
+  photoCaptions: string[];
   facilities: string[];
+  /** "15:00": from when guests may check in, and until when they check out. Null when Nuitee doesn't say. */
+  checkinTime: string | null;
+  checkoutTime: string | null;
 };
 
 type Json = Record<string, unknown>;
@@ -165,6 +172,7 @@ export function parseStays(entries: unknown, destinations: readonly Pick<Destina
       liteapiId,
       name,
       kind,
+      hotelTypeId: num(h.hotelTypeId),
       city: str(h.city),
       governorate,
       destinationSlug: destinationAt(lat, lng, destinations),
@@ -252,20 +260,66 @@ export function descriptionParagraphs(html: string | null | undefined): string[]
   return out.slice(0, 14);
 }
 
+/**
+ * A description as the page shows it: headings and paragraphs. Besides the
+ * "## " lines, a short line with no closing punctuation followed by more text
+ * is one of Nuitee's section titles ("Luxurious Accommodation with Top-Notch
+ * Amenities") that its HTML didn't mark as one: a heading too, never the
+ * lead paragraph or a meta description.
+ */
+export function descriptionBlocks(paragraphs: readonly string[] | null | undefined): { heading: boolean; text: string }[] {
+  const list = paragraphs ?? [];
+  return list.map((p, i) => {
+    if (p.startsWith(HEADING_PREFIX)) return { heading: true, text: p.slice(HEADING_PREFIX.length) };
+    const titleLike = p.length <= 90 && !/[.!?…:;,]["”’)]?$/.test(p) && i < list.length - 1;
+    return { heading: titleLike, text: p };
+  });
+}
+
 const MAX_PHOTOS = 24;
 const MAX_FACILITIES = 60;
 
-/** The details endpoint's description, photos (cover first) and facility names. */
+/**
+ * A time as "HH:MM" (24-hour), from "15:00" or "03:00 PM"; null for anything
+ * else, so an unreadable value is left out rather than guessed.
+ */
+export function clockTime(v: unknown): string | null {
+  const m = typeof v === "string" ? /^\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?\s*$/.exec(v) : null;
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2]);
+  const half = m[3]?.toLowerCase();
+  if (half) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (half === "pm" ? 12 : 0);
+  }
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+/** The details endpoint's description, photos (cover first) with their captions, facility names and check-in times. */
 export function parseDetails(json: unknown): HotelDetails {
   const d = obj(obj(json)?.data) ?? {};
   const images = arr(d.hotelImages)
     .map(obj)
     .filter((i): i is Json => !!i)
-    .map((i, index) => ({ url: [i.urlHd, i.url].find(isShowablePhoto), cover: i.defaultImage === true, order: num(i.order) ?? 0, index }))
-    .filter((i): i is { url: string; cover: boolean; order: number; index: number } => !!i.url)
+    .map((i, index) => ({
+      url: [i.urlHd, i.url].find(isShowablePhoto),
+      caption: str(i.caption) ?? "",
+      cover: i.defaultImage === true,
+      order: num(i.order) ?? 0,
+      index,
+    }))
+    .filter((i): i is { url: string; caption: string; cover: boolean; order: number; index: number } => !!i.url)
     .sort((a, b) => Number(b.cover) - Number(a.cover) || a.order - b.order || a.index - b.index);
-  const photos = [...new Set(images.map((i) => i.url))];
-  if (photos.length === 0 && isShowablePhoto(d.thumbnail)) photos.push(d.thumbnail);
+  // One entry per photo: the first caption Nuitee gives it.
+  const captions = new Map<string, string>();
+  for (const i of images) if (!captions.get(i.url)) captions.set(i.url, i.caption);
+  const photos = [...captions.keys()];
+  if (photos.length === 0 && isShowablePhoto(d.thumbnail)) {
+    photos.push(d.thumbnail);
+    captions.set(d.thumbnail, "");
+  }
 
   const facilityNames = [
     ...arr(d.hotelFacilities).map((f) => str(f)),
@@ -281,10 +335,17 @@ export function parseDetails(json: unknown): HotelDetails {
     }
   }
 
+  // policyAttributes ("15:00") first, then the older checkinCheckoutTimes ("03:00 PM").
+  const policy = obj(d.policyAttributes);
+  const times = obj(d.checkinCheckoutTimes);
+  const kept = photos.slice(0, MAX_PHOTOS);
   return {
     description: descriptionParagraphs(str(d.hotelDescription)),
-    photos: photos.slice(0, MAX_PHOTOS),
+    photos: kept,
+    photoCaptions: kept.map((url) => captions.get(url) ?? ""),
     facilities: facilities.slice(0, MAX_FACILITIES),
+    checkinTime: clockTime(obj(policy?.checkIn)?.from) ?? clockTime(times?.checkin_start),
+    checkoutTime: clockTime(obj(policy?.checkOut)?.until) ?? clockTime(times?.checkout),
   };
 }
 

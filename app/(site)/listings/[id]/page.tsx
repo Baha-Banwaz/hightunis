@@ -2,16 +2,17 @@ import { ReactNode, cache } from "react";
 import type { Metadata } from "next";
 import { Wifi, Car, Plane, Wine, Anchor, Coffee } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { OG_DEFAULTS } from "@/lib/og";
+import { OG_DEFAULTS, TWITTER_DEFAULTS } from "@/lib/og";
 import Link from "next/link";
 import { Breadcrumbs } from "@/app/components/Breadcrumbs";
-import { JsonLd, breadcrumbSchema } from "@/lib/structured-data";
+import { JsonLd, breadcrumbSchema, estateSchema } from "@/lib/structured-data";
 import { logQueryError } from "@/lib/query-log";
 import { notFound } from "next/navigation";
 import BookingForm from "./BookingForm";
 import PropertyGallery from "./PropertyGallery";
 import { brandSafe } from "@/app/components/Brand";
 import { getHotel, hotelSlugs } from "@/lib/hotels/queries";
+import { estateDescription, estateTitle, photoAlts, stayDescription, stayTitle } from "@/lib/hotels/seo";
 import HotelDetail from "./HotelDetail";
 
 export const revalidate = 3600;
@@ -28,18 +29,37 @@ const ICON_MAP: Record<string, ReactNode> = {
   "Private Cinema": <Wine size={20} />,
 };
 
+const ESTATE_COLUMNS = "id, name, slug, category, location, price, description, image_url, gallery, amenities";
+
 // cache() dedupes the query between generateMetadata and the page render
 const getProperty = cache(async (slug: string) => {
-  const { data, error } = await supabase
-    .from("properties")
-    .select("id, name, slug, category, location, price, description, image_url, gallery, amenities")
-    .eq("slug", slug)
-    // Defence in depth: RLS already hides unpublished rows from the anon key,
-    // but do not rely on a single layer for that.
-    .eq("published", true)
-    .single();
+  const read = (columns: string) =>
+    supabase
+      .from("properties")
+      .select(columns)
+      .eq("slug", slug)
+      // Defence in depth: RLS already hides unpublished rows from the anon key,
+      // but do not rely on a single layer for that.
+      .eq("published", true)
+      .single();
+  // The SEO columns come with supabase-phase12-seo.sql; until then, without them.
+  let { data, error } = await read(`${ESTATE_COLUMNS}, seo_title, seo_description`);
+  if (error?.code === "42703") ({ data, error } = await read(ESTATE_COLUMNS));
   logQueryError("properties", error);
-  return data;
+  return data as unknown as {
+    id: string;
+    name: string;
+    slug: string;
+    category: string;
+    location: string;
+    price: string;
+    description: string | null;
+    image_url: string | null;
+    gallery: unknown;
+    amenities: unknown;
+    seo_title?: string | null;
+    seo_description?: string | null;
+  } | null;
 });
 
 // Our own estates and the Nuitee hotels share /listings/{slug}; the hotel
@@ -53,9 +73,30 @@ export async function generateStaticParams() {
   return [...hotels.map(({ slug }) => ({ id: slug })), ...(data ?? []).map(({ slug }) => ({ id: slug }))];
 }
 
-function clip(text: string, max = 160): string {
-  return text.length > max ? `${text.slice(0, max - 3).trimEnd()}…` : text;
+/**
+ * The page's title, description and social previews: the stay's first photo
+ * with its alt text, else the site's share image. The title is complete
+ * (brand included), so the layout's "| HighTunis" template is bypassed.
+ */
+function pageMetadata(path: string, title: string, description: string, image?: { url: string; alt: string }): Metadata {
+  const images = image ? [image] : OG_DEFAULTS.images;
+  return {
+    title: { absolute: title },
+    description,
+    // Spread the defaults back in: Next replaces the whole openGraph object,
+    // so without this the page loses siteName and type.
+    openGraph: { ...OG_DEFAULTS, url: path, title, description, images },
+    twitter: { ...TWITTER_DEFAULTS, title, description, images },
+  };
 }
+
+function estateImages(p: { image_url: string | null; gallery: unknown }): string[] {
+  const gallery = Array.isArray(p.gallery) ? p.gallery.filter((g): g is string => typeof g === "string") : [];
+  return Array.from(new Set([p.image_url, ...gallery].filter((s): s is string => Boolean(s))));
+}
+
+const estateAlts = (p: { name: string; location: string | null }, count: number) =>
+  Array.from({ length: count }, (_, i) => (p.location ? `${p.name}, ${p.location}: photo ${i + 1}` : `${p.name}: photo ${i + 1}`));
 
 export async function generateMetadata({
   params,
@@ -65,39 +106,25 @@ export async function generateMetadata({
   const { id } = await params;
   const hotel = await getHotel(id);
   if (hotel) {
-    const intro = (hotel.description ?? []).find((p) => !p.startsWith("## ")) ?? "";
-    const description = clip(intro || `${hotel.name}, ${hotel.city ?? "Tunisia"}. Live prices and booking with HighTunis.`);
     const photo = hotel.photos?.[0];
-    return {
-      title: hotel.name,
-      description,
-      openGraph: {
-        ...OG_DEFAULTS,
-        title: `${hotel.name} | HighTunis`,
-        description,
-        images: photo ? [photo] : OG_DEFAULTS.images,
-      },
-    };
+    return pageMetadata(
+      `/listings/${hotel.slug}`,
+      stayTitle(hotel),
+      stayDescription(hotel),
+      photo ? { url: photo, alt: photoAlts(hotel)[0]! } : undefined,
+    );
   }
 
   const property = await getProperty(id);
   if (!property) return { title: "Not Found" };
 
-  const description = clip(property.description ?? "");
-
-  return {
-    title: property.name,
-    description,
-    openGraph: {
-      // Spread the defaults back in: Next replaces the whole openGraph object,
-      // so without this the page loses siteName and type.
-      ...OG_DEFAULTS,
-      title: `${property.name} | HighTunis`,
-      description,
-      // Fall back to the site share image when this record has no photo.
-      images: property.image_url ? [property.image_url] : OG_DEFAULTS.images,
-    },
-  };
+  const images = estateImages(property);
+  return pageMetadata(
+    `/listings/${property.slug}`,
+    estateTitle(property),
+    estateDescription(property),
+    images[0] ? { url: images[0], alt: estateAlts(property, 1)[0]! } : undefined,
+  );
 }
 
 export default async function ListingDetail({
@@ -116,8 +143,7 @@ export default async function ListingDetail({
   }
 
   const amenities = Array.isArray(property.amenities) ? property.amenities : [];
-  const gallery: string[] = Array.isArray(property.gallery) ? property.gallery : [];
-  const galleryImages = Array.from(new Set([property.image_url, ...gallery].filter(Boolean)));
+  const galleryImages = estateImages(property);
 
   return (
     <div className="bg-white min-h-screen pt-32 pb-24 text-black">
@@ -128,6 +154,15 @@ export default async function ListingDetail({
             { name: "The Collection", href: "/listings" },
             { name: property.name, href: `/listings/${property.slug}` },
           ])}
+        />
+        <JsonLd
+          data={estateSchema({
+            name: property.name,
+            slug: property.slug,
+            location: property.location,
+            description: estateDescription(property),
+            images: galleryImages,
+          })}
         />
         <Breadcrumbs
           trail={[
@@ -153,7 +188,7 @@ export default async function ListingDetail({
         </div>
 
         {/* Catalog Gallery — drag or use the arrows */}
-        <PropertyGallery images={galleryImages} name={property.name} />
+        <PropertyGallery images={galleryImages} name={property.name} alts={estateAlts(property, galleryImages.length)} />
 
         {/* Content & Booking Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-24 relative">

@@ -12,7 +12,9 @@ import type { StayKind } from "@/lib/hotels/content";
 
 const CARD_COLUMNS =
   "id, liteapi_id, slug, name, kind, city, governorate, destination_slug, stars, rating, review_count, photos, featured, featured_order";
-const PAGE_COLUMNS = `${CARD_COLUMNS}, address, lat, lng, chain, description, facilities`;
+const PAGE_COLUMNS_BEFORE_SEO = `${CARD_COLUMNS}, address, lat, lng, chain, description, facilities`;
+/** Phase 12's columns (supabase-phase12-seo.sql). */
+const PAGE_COLUMNS = `${PAGE_COLUMNS_BEFORE_SEO}, hotel_type_id, photo_captions, checkin_time, checkout_time, seo_title, seo_description`;
 const ESTATE_COLUMNS = "id, name, slug, category, location, price, image_url, gallery";
 
 /** How many photos a card fades through on hover. */
@@ -43,6 +45,13 @@ export type HotelPageRow = HotelRow & {
   chain: string | null;
   description: string[] | null;
   facilities: string[] | null;
+  // Phase 12: null until supabase-phase12-seo.sql has run and a sync has filled them.
+  hotel_type_id?: number | null;
+  photo_captions?: string[] | null;
+  checkin_time?: string | null;
+  checkout_time?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
 };
 
 type EstateRow = {
@@ -205,9 +214,14 @@ export async function homepageItems(limit = 9): Promise<CollectionItem[]> {
   return (picked.length > 0 ? picked : hotelRows.map(hotelItem)).slice(0, limit);
 }
 
-/** One hotel's page, by slug; null when it isn't shown. */
+/**
+ * One hotel's page, by slug; null when it isn't shown. Should the phase-12
+ * columns be missing (the SQL not run yet), the page is read without them,
+ * with generated SEO texts, rather than answering 404.
+ */
 export const getHotel = cache(async (slug: string): Promise<HotelPageRow | null> => {
-  const { data, error } = await supabase.from("hotels").select(PAGE_COLUMNS).eq("slug", slug).maybeSingle();
+  let { data, error } = await supabase.from("hotels").select(PAGE_COLUMNS).eq("slug", slug).maybeSingle();
+  if (error?.code === "42703") ({ data, error } = await supabase.from("hotels").select(PAGE_COLUMNS_BEFORE_SEO).eq("slug", slug).maybeSingle());
   logQueryError("hotels", error);
   return (data as unknown as HotelPageRow | null) ?? null;
 });

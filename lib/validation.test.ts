@@ -209,3 +209,21 @@ test("a stay's governorate can be set to one of the 24, or back to the sync's", 
   assert.ok(!adminHotelPatchSchema.safeParse({ id, governorate: "paris" }).success);
   assert.ok(!adminHotelPatchSchema.safeParse({ id, governorate: "nabeul", hidden: true }).success, "one change at a time");
 });
+
+test("a stay's own SEO title and description: trimmed, blank means generated, limited in length", () => {
+  const id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+  const r = adminHotelPatchSchema.safeParse({ id, seo_title: "  Dar El Jeld, Tunis medina  ", seo_description: "" });
+  assert.ok(r.success);
+  assert.deepEqual(r.data, { id, seo_title: "Dar El Jeld, Tunis medina", seo_description: null });
+  assert.ok(adminHotelPatchSchema.safeParse({ id, seo_title: null, seo_description: null }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ id, seo_title: "x".repeat(121), seo_description: null }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ id, seo_title: "x", seo_description: "y".repeat(321) }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ id, seo_title: "x", seo_description: "y", hidden: true }).success, "one change at a time");
+
+  const p = parseAdminPayload("properties", "update", { seo_title: " Villa ", seo_description: "" });
+  assert.ok(p.ok);
+  assert.deepEqual(p.data, { seo_title: "Villa", seo_description: null });
+  const untouched = parseAdminPayload("properties", "update", { featured: true });
+  assert.ok(untouched.ok);
+  assert.equal("seo_title" in untouched.data, false, "a toggle never clears them");
+});

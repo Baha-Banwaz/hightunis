@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ExternalLink, RefreshCw, Star } from "lucide-react";
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
@@ -39,6 +39,12 @@ interface Hotel {
   featured: boolean;
   featured_order: number | null;
   hidden: boolean;
+  /** The admin's own page title and meta description; null: generated. */
+  seo_title: string | null;
+  seo_description: string | null;
+  /** What the page generates, shown when the fields are empty. */
+  auto_title: string;
+  auto_description: string;
 }
 
 interface LiteapiMode {
@@ -85,6 +91,99 @@ function KeyMode({ mode }: { mode: LiteapiMode }) {
   );
 }
 
+/** Search engines show about 65 characters of a title and 160 of a description. */
+const TITLE_GOOD = 65;
+const DESCRIPTION_GOOD: [number, number] = [140, 160];
+
+/**
+ * A stay's own page title and meta description. Empty fields mean the
+ * generated ones (shown greyed), which come from Nuitee's data.
+ */
+function SeoEditor({
+  hotel,
+  busy,
+  onSave,
+  onClose,
+}: {
+  hotel: Hotel;
+  busy: boolean;
+  onSave: (title: string, description: string) => void;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(hotel.seo_title ?? "");
+  const [description, setDescription] = useState(hotel.seo_description ?? "");
+  const t = title.trim().length;
+  const d = description.trim().length;
+  const titleShown = t ? (/hightunis/i.test(title) ? t : t + " | HighTunis".length) : 0;
+  return (
+    <form
+      className="flex flex-col gap-4 max-w-3xl"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(title, description);
+      }}
+    >
+      <p className="text-xs text-black/60 font-medium">
+        Leave a field empty to use the generated text, shown in grey. &quot;| HighTunis&quot; is added to a title
+        that lacks it. Use only facts that are true of the stay.
+      </p>
+      <label className="flex flex-col gap-1">
+        <span className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">Page title</span>
+        <input
+          value={title}
+          maxLength={120}
+          placeholder={hotel.auto_title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="bg-white border border-black/20 px-3 py-2 text-sm font-semibold"
+        />
+        <span className={`text-[11px] font-semibold ${titleShown > TITLE_GOOD ? "text-amber-700" : "text-black/40"}`}>
+          {t ? `${titleShown} characters as shown, aim for ${TITLE_GOOD} or fewer` : `Generated: ${hotel.auto_title.length} characters`}
+        </span>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">Meta description</span>
+        <textarea
+          value={description}
+          maxLength={320}
+          rows={3}
+          placeholder={hotel.auto_description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="bg-white border border-black/20 px-3 py-2 text-sm font-medium"
+        />
+        <span
+          className={`text-[11px] font-semibold ${
+            d && (d < DESCRIPTION_GOOD[0] || d > DESCRIPTION_GOOD[1]) ? "text-amber-700" : "text-black/40"
+          }`}
+        >
+          {d
+            ? `${d} characters, aim for ${DESCRIPTION_GOOD[0]} to ${DESCRIPTION_GOOD[1]}`
+            : `Generated: ${hotel.auto_description.length} characters`}
+        </span>
+      </label>
+      <div className="flex gap-3">
+        <button
+          type="submit"
+          disabled={busy}
+          className="bg-black text-white px-5 py-2 text-[10px] font-bold uppercase tracking-[2px] disabled:opacity-40"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          disabled={busy || (!hotel.seo_title && !hotel.seo_description)}
+          onClick={() => onSave("", "")}
+          className="border border-black/20 px-5 py-2 text-[10px] font-bold uppercase tracking-[2px] disabled:opacity-30"
+        >
+          Use generated
+        </button>
+        <button type="button" onClick={onClose} className="px-3 py-2 text-[10px] font-bold uppercase tracking-[2px] text-black/60">
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function AdminHotels() {
   const router = useRouter();
   const [hotels, setHotels] = useState<Hotel[]>([]);
@@ -101,6 +200,7 @@ export default function AdminHotels() {
   const [region, setRegion] = useState("");
   const [kind, setKind] = useState("");
   const [page, setPage] = useState(0);
+  const [seoOpen, setSeoOpen] = useState<string | null>(null);
 
   const load = useCallback(
     async () => {
@@ -187,6 +287,16 @@ export default function AdminHotels() {
     }
     await load();
     setBusy(null);
+    return !!res?.ok;
+  };
+
+  const saveSeo = async (h: Hotel, title: string, description: string) => {
+    const seo_title = title.trim() || null;
+    const seo_description = description.trim() || null;
+    const ok = await patch(`seo:${h.id}`, { id: h.id, seo_title, seo_description }, (list) =>
+      list.map((x) => (x.id === h.id ? { ...x, seo_title, seo_description } : x)),
+    );
+    if (ok) setSeoOpen(null);
   };
 
   const move = (id: string, dir: -1 | 1) => {
@@ -345,8 +455,10 @@ export default function AdminHotels() {
                 const fi = featured.findIndex((f) => f.id === h.id);
                 const onSite = h.in_feed && !h.hidden;
                 const price = prices[h.liteapi_id];
+                const custom = !!(h.seo_title || h.seo_description);
                 return (
-                  <tr key={h.id} className={`border-b border-black/5 ${onSite ? "" : "opacity-60"}`}>
+                  <Fragment key={h.id}>
+                  <tr className={`border-b border-black/5 ${onSite ? "" : "opacity-60"}`}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-4">
                         <div className="w-20 h-14 bg-black/5 shrink-0 overflow-hidden">
@@ -368,6 +480,16 @@ export default function AdminHotels() {
                           <p className="text-[11px] font-semibold text-black/50">
                             {`${KIND_NAMES[h.kind] ?? "Hotel"} · ${placeLine(h.city, governorateName(h.governorate) || placeName(h.destination_slug))}`}
                           </p>
+                          <button
+                            type="button"
+                            aria-expanded={seoOpen === h.id}
+                            onClick={() => setSeoOpen(seoOpen === h.id ? null : h.id)}
+                            className={`mt-1 text-[10px] font-bold uppercase tracking-[2px] border-b ${
+                              custom ? "text-black border-black" : "text-black/40 border-black/20"
+                            } hover:opacity-60`}
+                          >
+                            {custom ? "SEO: custom" : "SEO: generated"}
+                          </button>
                         </div>
                       </div>
                     </td>
@@ -482,6 +604,19 @@ export default function AdminHotels() {
                       />
                     </td>
                   </tr>
+                  {seoOpen === h.id && (
+                    <tr className="border-b border-black/10 bg-black/[0.02]">
+                      <td colSpan={8} className="px-4 py-5">
+                        <SeoEditor
+                          hotel={h}
+                          busy={busy !== null}
+                          onSave={(title, description) => void saveSeo(h, title, description)}
+                          onClose={() => setSeoOpen(null)}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 );
               })}
             </tbody>

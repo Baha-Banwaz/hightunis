@@ -221,6 +221,10 @@ const coordinate = (min: number, max: number, label: string) =>
     .union([z.null(), z.literal(""), z.coerce.number().min(min, `${label} must be between ${min} and ${max}`).max(max, `${label} must be between ${min} and ${max}`)])
     .transform((v) => (v === "" || v === null ? null : v));
 
+/** The custom SEO texts' limits, as in supabase-phase12-seo.sql. */
+export const SEO_TITLE_MAX = 120;
+export const SEO_DESCRIPTION_MAX = 320;
+
 const propertyBase = z.object({
   name: requiredText(200, "Name"),
   slug,
@@ -239,6 +243,9 @@ const propertyBase = z.object({
   featured: z.boolean().default(false),
   published: z.boolean().default(true),
   order: z.coerce.number().int().min(0).max(100000).default(0),
+  // Empty: the page's title and description are generated (lib/hotels/seo.ts).
+  seo_title: optionalText(SEO_TITLE_MAX).optional(),
+  seo_description: optionalText(SEO_DESCRIPTION_MAX).optional(),
 });
 
 const serviceBase = z.object({
@@ -401,11 +408,15 @@ export function parseAdminPayload(
 
 /**
  * One toggle on a stay, its governorate set by hand (null: back to the
- * sync's), or the featured stays' new order (ids, first first).
+ * sync's), its own SEO title and description (empty: generated), or the
+ * featured stays' new order (ids, first first).
  */
 export const adminHotelPatchSchema = z.union([
   z.object({ id: z.uuid(), featured: z.boolean() }).strict(),
   z.object({ id: z.uuid(), hidden: z.boolean() }).strict(),
   z.object({ id: z.uuid(), governorate: z.enum(GOVERNORATES.map((g) => g.slug) as [string, ...string[]]).nullable() }).strict(),
+  z
+    .object({ id: z.uuid(), seo_title: optionalText(SEO_TITLE_MAX), seo_description: optionalText(SEO_DESCRIPTION_MAX) })
+    .strict(),
   z.object({ order: z.array(z.uuid()).min(1).max(100) }).strict(),
 ]);

@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Check, MapPin, Star } from "lucide-react";
+import { Check, Clock, MapPin, Star } from "lucide-react";
 import { Breadcrumbs } from "@/app/components/Breadcrumbs";
-import { JsonLd, breadcrumbSchema, hotelSchema } from "@/lib/structured-data";
+import { JsonLd, breadcrumbSchema, staySchema } from "@/lib/structured-data";
 import { brandSafe } from "@/app/components/Brand";
-import { HEADING_PREFIX, facilityHighlights } from "@/lib/hotels/content";
+import { descriptionBlocks, facilityHighlights } from "@/lib/hotels/content";
+import { photoAlts } from "@/lib/hotels/seo";
 import { ratingLine, stayBadge, stayPlace, type HotelPageRow } from "@/lib/hotels/queries";
 import PropertyGallery from "./PropertyGallery";
 import HotelBooking from "./HotelBooking";
@@ -20,20 +21,29 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
     { name: hotel.name, href: `/listings/${hotel.slug}` },
   ];
   const photos = hotel.photos ?? [];
-  const description = hotel.description ?? [];
+  // Nuitee's section titles show as headings, even those its HTML didn't mark.
+  const blocks = descriptionBlocks(hotel.description);
   // The first real paragraph is set large, as the estates' intro is.
-  const lead = description.findIndex((p) => !p.startsWith(HEADING_PREFIX));
+  const lead = blocks.findIndex((b) => !b.heading);
   const facilities = hotel.facilities ?? [];
   const highlights = facilityHighlights(facilities, 9);
   const rating = ratingLine(hotel.rating, hotel.review_count);
   const place = stayPlace(hotel);
   const noun = hotel.kind === "hotel" ? "hotel" : hotel.kind === "dar" ? "house" : "residence";
+  // From Nuitee, as in the page's JSON-LD; shown only when known.
+  const times = [
+    hotel.checkin_time ? `Check-in from ${hotel.checkin_time}` : "",
+    hotel.checkout_time ? `check-out until ${hotel.checkout_time}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ")
+    .replace(/^check-out/, "Check-out");
 
   return (
     <div className="bg-white min-h-screen pt-32 pb-24 text-black">
       <div className="max-w-[1600px] mx-auto px-6 lg:px-12">
         <JsonLd data={breadcrumbSchema(trail)} />
-        <JsonLd data={hotelSchema(hotel)} />
+        <JsonLd data={staySchema(hotel)} />
         <Breadcrumbs trail={trail} />
 
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-8 mb-16 border-b-2 border-black pb-8">
@@ -57,7 +67,7 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
           </div>
         </div>
 
-        {photos.length > 0 && <PropertyGallery images={photos} name={hotel.name} />}
+        {photos.length > 0 && <PropertyGallery images={photos} name={hotel.name} alts={photoAlts(hotel)} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-24 relative">
           <div className="lg:col-span-8">
@@ -65,10 +75,10 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
               {`About the ${noun}`}
             </h2>
             <div className="flex flex-col gap-6 mb-20 max-w-3xl">
-              {description.map((para, i) =>
-                para.startsWith(HEADING_PREFIX) ? (
+              {blocks.map(({ heading, text: para }, i) =>
+                heading ? (
                   <h3 key={i} className="text-sm font-black uppercase tracking-[2px] mt-6">
-                    {brandSafe(para.slice(HEADING_PREFIX.length))}
+                    {brandSafe(para)}
                   </h3>
                 ) : (
                   <p
@@ -117,9 +127,15 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
             )}
 
             {hotel.address && (
-              <p className="flex items-start gap-3 text-sm font-medium text-black/75 mb-12">
+              <p className={`flex items-start gap-3 text-sm font-medium text-black/75 ${times ? "mb-4" : "mb-12"}`}>
                 <MapPin size={18} aria-hidden className="shrink-0 mt-0.5" />
                 <span>{hotel.address}</span>
+              </p>
+            )}
+            {times && (
+              <p className="flex items-start gap-3 text-sm font-medium text-black/75 mb-12">
+                <Clock size={18} aria-hidden className="shrink-0 mt-0.5" />
+                <span>{times}</span>
               </p>
             )}
 
