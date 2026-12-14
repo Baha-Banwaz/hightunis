@@ -21,6 +21,9 @@ interface Property {
   featured: boolean;
   published: boolean;
   order: number;
+  /** The page's own title and meta description; empty: generated from the fields above. */
+  seo_title: string | null;
+  seo_description: string | null;
 }
 
 const CATEGORIES = ["Villas", "Hotels", "Yachts", "Restaurants"];
@@ -40,6 +43,8 @@ const EMPTY_FORM: Omit<Property, "id"> = {
   featured: false,
   published: true,
   order: 0,
+  seo_title: null,
+  seo_description: null,
 };
 
 export default function AdminProperties() {
@@ -100,6 +105,8 @@ export default function AdminProperties() {
       featured: p.featured,
       published: p.published,
       order: p.order,
+      seo_title: p.seo_title ?? null,
+      seo_description: p.seo_description ?? null,
     });
     setAmenitiesInput((p.amenities || []).join(", "));
     setGalleryInput((p.gallery || []).join("\n"));
@@ -336,6 +343,40 @@ export default function AdminProperties() {
                 )}
               </div>
               <Field label="Amenities (comma separated)" value={amenitiesInput} onChange={setAmenitiesInput} />
+              <div>
+                <label htmlFor="seo-title" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2 block">
+                  SEO page title (optional)
+                </label>
+                <input
+                  id="seo-title"
+                  type="text"
+                  maxLength={120}
+                  value={form.seo_title ?? ""}
+                  placeholder="Empty: the name, the location and the category"
+                  onChange={(e) => setForm({ ...form, seo_title: e.target.value })}
+                  className="w-full border-2 border-black/20 px-4 py-3 text-sm font-semibold outline-none focus:border-black transition-colors"
+                />
+                <p className="text-[11px] font-semibold text-black/40 mt-1">
+                  {`${(form.seo_title ?? "").trim().length} characters. Aim for 65 or fewer; "| HighTunis" is added if missing.`}
+                </p>
+              </div>
+              <div>
+                <label htmlFor="seo-description" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2 block">
+                  SEO meta description (optional)
+                </label>
+                <textarea
+                  id="seo-description"
+                  maxLength={320}
+                  rows={3}
+                  value={form.seo_description ?? ""}
+                  placeholder="Empty: the start of the description"
+                  onChange={(e) => setForm({ ...form, seo_description: e.target.value })}
+                  className="w-full border-2 border-black/20 px-4 py-3 text-sm font-semibold outline-none focus:border-black transition-colors resize-none"
+                />
+                <p className="text-[11px] font-semibold text-black/40 mt-1">
+                  {`${(form.seo_description ?? "").trim().length} characters. Aim for 140 to 160, true facts only.`}
+                </p>
+              </div>
               <Field label="Order" value={String(form.order)} onChange={(v) => setForm({ ...form, order: parseInt(v) || 0 })} />
               <div className="flex gap-6">
                 <label className="flex items-center gap-3 cursor-pointer">
