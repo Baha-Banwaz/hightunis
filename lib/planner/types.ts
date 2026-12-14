@@ -20,6 +20,12 @@ export type StayLine = {
   destination: string;
   type: string | null;
   photo: string | null;
+  /**
+   * More of the stay's photos, the cover first, for the plan's quiet days so
+   * they do not all show the same picture. Missing when the gallery could not
+   * be fetched, and in plans saved before it was kept.
+   */
+  photos?: string[];
   rating: number | null;
   reviews: number | null;
   stars: number | null;

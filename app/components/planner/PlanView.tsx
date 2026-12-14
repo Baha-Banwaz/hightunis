@@ -26,6 +26,7 @@ import {
   type TransportAddOn,
   type TransportAddOnKind,
 } from "@/lib/planner/types";
+import { quietDayPhotos } from "@/lib/planner/plan-photos";
 import { Brand, brandSafe } from "@/app/components/Brand";
 
 /*
@@ -192,6 +193,7 @@ function dayCards(
   const dates = new Set(days.map((d) => d.date));
   const stayOn = (date: string) => plan.stays.find((s) => s.checkin <= date && date < s.checkout);
   const shown = new Set<string>();
+  const quietPhoto = quietDayPhotos();
 
   const cards = days.map((d, i): DayCardData => {
     const transfers = plan.transfers.filter((t) => t.date === d.date);
@@ -216,9 +218,11 @@ function dayCards(
     // already has its driver.
     if (!first && !last && transfers.length === 0) addOnKinds.push("private_driver");
 
-    // The day's tour first: the hotel photo repeats on every night of a stay.
+    // The day's tour first; on a quiet day, the next photo of the hotel's
+    // gallery, so a long stay does not show the same picture every day.
     const tourPhoto = items.flatMap((x) => (x.kind === "experience" && !x.removed && x.experience.photo ? [x.experience.photo] : []))[0];
-    const photo = tourPhoto ?? stay?.photo ?? (i === days.length - 1 ? lastStay?.photo : null) ?? null;
+    const photoStay = stay ?? (i === days.length - 1 ? lastStay : undefined);
+    const photo = tourPhoto ?? (photoStay ? quietPhoto(photoStay) : null);
 
     return { key: `${d.date}-${i}`, number: d.number, date: d.date, title: d.title, location: d.location, activities: d.activities.slice(0, 3), items, photo, addOnKinds, transfers };
   });

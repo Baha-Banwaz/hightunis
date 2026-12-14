@@ -311,6 +311,22 @@ test("the priced room goes into the plan and its summary", () => {
   assert.match(planSummaryText(old), /- Hotel One, /);
 });
 
+test("a hotel's gallery goes on its stay for the quiet days; partner stays and empty galleries get none", () => {
+  const partner: LedgerItem = { kind: "partner_stay", ref: "stay:s1", name: "Dar Tozeur", destination: "tozeur", type: "dar", description: null, photo: null, maxGuests: 4, pricePerNightEur: 300, checkin: "2027-03-04", checkout: "2027-03-06", nights: 2, totalEur: 600 };
+  const ledger: Ledger = new Map<string, LedgerItem>([[hotelItem.ref, hotelItem], [partner.ref, partner]]);
+  const draft = planDraftSchema.parse({
+    intro: "x", checkin: "2027-03-01", checkout: "2027-03-06", adults: 2,
+    days: [{ date: "2027-03-01", title: "Arrival", location: "Djerba", activities: [] }],
+    stays: [{ ref: hotelItem.ref }, { ref: partner.ref }], experiences: [], transfers: [], notes: [],
+  });
+  const gallery = ["https://static.cupid.travel/a.jpg", "https://static.cupid.travel/b.jpg"];
+  const { plan } = repricePlan(draft, ledger, (s) => s, new Map(), new Map([[hotelItem.ref, gallery], [partner.ref, gallery]]));
+  assert.deepEqual(plan.stays[0]!.photos, gallery);
+  assert.equal("photos" in plan.stays[1]!, false, "partner stays keep their own photo");
+  const { plan: none } = repricePlan(draft, ledger, (s) => s, new Map(), new Map([[hotelItem.ref, []]]));
+  assert.equal("photos" in none.stays[0]!, false);
+});
+
 test("experiences the guest removed: listed from the stored plan, unknown refs ignored", () => {
   const exp = (ref: string, title: string, date: string | null) => ({ ref, title, date }) as Plan["experiences"][number];
   const plan = { experiences: [exp("exp:A", "Carthage and Sidi Bou Said day trip", "2027-02-07"), exp("exp:B", "Hammamet medina walk", null)] } as unknown as Plan;

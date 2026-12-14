@@ -3,8 +3,9 @@
 // the model gets (model, effort, fallbacks, eager streaming, cache
 // breakpoints), the same turn through Vercel AI Gateway on another model,
 // Gemini called directly with Claude Haiku standing in when it fails or
-// declines, that blocks go back unchanged, that a failed or rejected tool
-// does not stop the turn, and that the plan is priced from the tool results.
+// declines (and the other way round: Haiku first, Gemini behind it), that
+// blocks go back unchanged, that a failed or rejected tool does not stop the
+// turn, and that the plan is priced from the tool results.
 //
 // Wire payloads are loose JSON here, so `any` is allowed in this file only.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -102,6 +103,7 @@ const liteapi = {
 };
 
 let liteCalls = 0;
+const galleryUrls: string[] = [];
 const fakeFetch = (async (input: any, init: any) => {
   const url = typeof input === "string" ? input : (input.url ?? String(input));
   if (url.includes("api.anthropic.com") || url.includes("ai-gateway.vercel.sh")) {
@@ -171,6 +173,11 @@ const fakeFetch = (async (input: any, init: any) => {
     }
     return message([{ type: "text", text: "Here is your plan. Shall I make it cheaper?" }], "end_turn");
   }
+  if (url.includes("api.liteapi.travel/v3.0/data/hotel?")) {
+    galleryUrls.push(url);
+    const hotelImages = ["pool", "lobby", "room"].map((n, i) => ({ url: `https://static.cupid.travel/h1-${n}.jpg`, defaultImage: i === 0 }));
+    return new Response(JSON.stringify({ data: { hotelImages } }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   if (url.includes("api.liteapi.travel")) {
     liteCalls++;
     return new Response(JSON.stringify(liteapi), { status: 200, headers: { "content-type": "application/json" } });
@@ -234,7 +241,9 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
   assert.equal(byId.toolu_b.is_error, true, "partner stays fail gracefully when Supabase is down");
   assert.ok(!byId.toolu_c.is_error, "experiences: no key is a note, not an error");
   assert.equal(byId.toolu_d.is_error, true, "unknown destination rejected");
-  assert.equal(liteCalls, 1);
+  assert.equal(liteCalls, 1, "one rate search");
+  assert.equal(galleryUrls.length, 1, "and the chosen hotel's photos, once the plan is in");
+  assert.match(galleryUrls[0]!, /hotelId=h1/);
 
   // Events to the browser
   const text = events
@@ -245,6 +254,11 @@ test("a guest turn: tools in parallel, partial failure, plan priced from results
   const plan = (events.find((e) => e.type === "plan") as any).plan;
   assert.equal(plan.stays.length, 1, "invented ref dropped");
   assert.equal(plan.stays[0].totalEur, 540, "priced from the ledger at the retail rate");
+  assert.deepEqual(
+    plan.stays[0].photos,
+    ["pool", "lobby", "room"].map((n) => `https://static.cupid.travel/h1-${n}.jpg`),
+    "the hotel's gallery, for the quiet days",
+  );
   assert.equal(plan.stays[0].bookedBy, "partner_link");
   // Book goes through our link, which opens the checkout for this very room.
   assert.equal(
@@ -698,4 +712,76 @@ test("the backup takes over once per turn, and without one the failure is the tu
   const noBackup = await backupTurn(t, () => new Response("{}", { status: 500 }), { backup: false });
   await assert.rejects(noBackup.run, /HTTP 500/);
   assert.equal(noBackup.claude.length, 0);
+});
+
+/** Claude Haiku first, Gemini as its backup: Haiku answers each request with `haiku(n)`. */
+const haikuFirstTurn = async (t: any, haiku: (n: number) => Response) => {
+  const { plannerModel, backupModel } = await import("./model.ts");
+  const realFetch = globalThis.fetch;
+  const gemini: any[] = [];
+  let haikuCalls = 0;
+  globalThis.fetch = (async (input: any, init: any) => {
+    const url = typeof input === "string" ? input : (input.url ?? String(input));
+    if (url.includes("api.anthropic.com")) return haiku(++haikuCalls);
+    if (url.includes("generativelanguage.googleapis.com")) {
+      gemini.push(JSON.parse(init.body));
+      return geminiStream([
+        { choices: [{ delta: { content: "Here are some ideas for Djerba." }, finish_reason: "stop" }], usage: { prompt_tokens: 900, completion_tokens: 50, total_tokens: 950 } },
+      ]);
+    }
+    throw new TypeError("unexpected fetch " + url);
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  const warns = t.mock.method(console, "warn", () => {});
+  const infos = t.mock.method(console, "info", () => {});
+  const events: PlannerEvent[] = [];
+  const saved: any[] = [];
+  const model = plannerModel("claude-haiku-5-5");
+  const backup = backupModel(model, "gemini-4-hydrogen");
+  assert.equal(backup?.provider, "google");
+  await runPlannerTurn({
+    sessionId: "11111111-2222-4333-8444-aaaaaaaaaaaa",
+    history: [],
+    guestMessage: "Ideas for Djerba?",
+    destinations: DESTINATION_SEED,
+    send: (e) => events.push(e),
+    signal: new AbortController().signal,
+    append: async (_id: string, m: any) => {
+      saved.push(m);
+    },
+    model,
+    backup,
+    env: { GEMINI_API_KEY: "gem-test", ANTHROPIC_API_KEY: "sk-test" },
+  });
+  return { gemini, events, saved, warns, infos, haikuCalls: () => haikuCalls };
+};
+
+test("Claude Haiku first and Gemini second: when Haiku fails, Gemini answers the same round", async (t) => {
+  const overloaded = () =>
+    new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), {
+      status: 529,
+      headers: { "content-type": "application/json", "retry-after-ms": "5" },
+    });
+  const turn = await haikuFirstTurn(t, overloaded);
+  assert.equal(turn.haikuCalls(), 2, "the SDK's one retry, then the backup");
+  assert.equal(turn.gemini.length, 1);
+  assert.equal(turn.gemini[0].model, "gemini-4-hydrogen");
+  assert.match(turn.gemini[0].messages.at(-1).content, /Ideas for Djerba\?$/, "the same conversation");
+  assert.match(turn.warns.mock.calls[0]!.arguments[0], /claude-haiku-5-5 failed .*answering with gemini-4-hydrogen/);
+  assert.ok(!turn.events.some((e) => e.type === "error"), "the guest sees an answer, not an error");
+  assert.equal(turn.saved.at(-1).content[0].text, "Here are some ideas for Djerba.");
+  assert.deepEqual(
+    turn.infos.mock.calls.map((c: any) => c.arguments[0].match(/\((.+?)\)/)[1]),
+    ["gemini-4-hydrogen"],
+  );
+});
+
+test("Claude Haiku first: a request Haiku declines goes to Gemini", async (t) => {
+  const turn = await haikuFirstTurn(t, () => message([], "refusal"));
+  assert.equal(turn.haikuCalls(), 1);
+  assert.equal(turn.gemini.length, 1);
+  assert.match(turn.warns.mock.calls[0]!.arguments[0], /claude-haiku-5-5 declined the request; answering with gemini-4-hydrogen/);
+  assert.ok(!turn.events.some((e) => e.type === "error"));
 });

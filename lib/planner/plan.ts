@@ -117,6 +117,8 @@ export function repricePlan(
   ledger: Ledger,
   destinationName: (slug: string) => string,
   partyPrices: ReadonlyMap<string, PartyPrice> = new Map(),
+  /** Hotel photo galleries by stay ref, for the plan's quiet days. */
+  galleries: ReadonlyMap<string, string[]> = new Map(),
 ): RepriceResult {
   const dropped: string[] = [];
   const unbookable: RepriceResult["unbookable"] = [];
@@ -165,6 +167,7 @@ export function repricePlan(
         destination: destinationName(item.destination),
         type: null,
         photo: item.photo,
+        ...(galleries.get(ref)?.length ? { photos: galleries.get(ref) } : {}),
         rating: item.rating,
         reviews: item.reviews,
         stars: item.stars,
