@@ -9,7 +9,7 @@ function fail(what: string, error: { message: string } | null): never {
 
 export const supabaseHotelStore: HotelStore = {
   async existing() {
-    const { data, error } = await supabaseAdmin.from("hotels").select("liteapi_id, slug, synced_at, photos, in_feed");
+    const { data, error } = await supabaseAdmin.from("hotels").select("liteapi_id, slug, synced_at, photos, in_feed, photo_captions");
     if (error) fail("Reading hotels", error);
     return (data ?? []) as StoredHotel[];
   },

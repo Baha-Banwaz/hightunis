@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   assignSlugs,
+  clockTime,
+  descriptionBlocks,
   descriptionParagraphs,
   facilityHighlights,
   isShowablePhoto,
@@ -48,6 +50,7 @@ test("parseStays reads every field and places each stay", () => {
   assert.equal(fs.governorate, "tunis");
   assert.equal(fs.destinationSlug, "tunis-sidi-bou-said");
   assert.equal(fs.stars, 5);
+  assert.equal(fs.hotelTypeId, 204);
   assert.equal(fs.photo, "https://static.cupid.travel/hotels/thumbnail/1.jpg", "the hotel's own site is not used");
   const dar = stays[1]!;
   assert.deepEqual([dar.kind, dar.governorate, dar.destinationSlug], ["dar", "tozeur", null], "outside every planner destination");
@@ -80,6 +83,7 @@ const stay = (over: Partial<FeedHotel>): FeedHotel => ({
   liteapiId: "x",
   name: "X",
   kind: "hotel",
+  hotelTypeId: 204,
   city: null,
   governorate: "tunis",
   destinationSlug: null,
@@ -170,18 +174,56 @@ test("parseDetails puts the cover first, keeps CDN photos only, and dedupes faci
       thumbnail: "https://static.cupid.travel/hotels/thumbnail/9.jpg",
       hotelImages: [
         { url: "https://static.cupid.travel/hotels/2.jpg", urlHd: "https://static.cupid.travel/hotels/2-hd.jpg", order: 2, defaultImage: false },
-        { url: "https://static.cupid.travel/hotels/1.jpg", order: 5, defaultImage: true },
-        { url: "https://elsewhere.example.com/3.jpg", order: 0 },
-        { url: "https://static.cupid.travel/hotels/1.jpg", order: 6 },
+        { url: "https://static.cupid.travel/hotels/1.jpg", order: 5, defaultImage: true, caption: "" },
+        { url: "https://elsewhere.example.com/3.jpg", order: 0, caption: "pool" },
+        { url: "https://static.cupid.travel/hotels/1.jpg", order: 6, caption: "building" },
       ],
+      policyAttributes: { checkIn: { from: "15:00", until: "23:00" }, checkOut: { until: "12:00" } },
       hotelFacilities: ["Free WiFi", "Swimming pool"],
       facilities: [{ facilityId: 1, name: "Free WiFi" }, { facilityId: 2, name: "Spa" }],
     },
   });
   assert.deepEqual(d.photos, ["https://static.cupid.travel/hotels/1.jpg", "https://static.cupid.travel/hotels/2-hd.jpg"]);
+  assert.deepEqual(d.photoCaptions, ["building", ""], "each caption stays with its photo");
+  assert.deepEqual([d.checkinTime, d.checkoutTime], ["15:00", "12:00"]);
   assert.deepEqual(d.facilities, ["Free WiFi", "Swimming pool", "Spa"]);
   assert.deepEqual(d.description, ["Calm."]);
   assert.deepEqual(parseDetails({ data: { thumbnail: "https://static.cupid.travel/hotels/thumbnail/9.jpg" } }).photos, ["https://static.cupid.travel/hotels/thumbnail/9.jpg"]);
+});
+
+test("check-in times read as 24-hour HH:MM, from either of Nuitee's fields", () => {
+  assert.equal(clockTime("15:00"), "15:00");
+  assert.equal(clockTime("03:00 PM"), "15:00");
+  assert.equal(clockTime("12:00 PM"), "12:00");
+  assert.equal(clockTime("12:30 AM"), "00:30");
+  assert.equal(clockTime("9:00"), "09:00");
+  for (const bad of ["", "noon", "25:00", "13:00 PM", "12:60", null, 15]) assert.equal(clockTime(bad), null, String(bad));
+  const old = parseDetails({ data: { checkinCheckoutTimes: { checkin_start: "02:00 PM", checkout: "11:00 AM" } } });
+  assert.deepEqual([old.checkinTime, old.checkoutTime], ["14:00", "11:00"]);
+  const none = parseDetails({ data: {} });
+  assert.deepEqual([none.checkinTime, none.checkoutTime, none.photoCaptions], [null, null, []]);
+});
+
+test("descriptionBlocks shows Nuitee's unmarked section titles as headings", () => {
+  assert.deepEqual(
+    descriptionBlocks([
+      "Luxurious Accommodation with Top-Notch Amenities",
+      "Dar El Jeld offers a lavish stay.",
+      "## Dining",
+      "A restaurant, a bar.",
+      "Short, but a sentence.",
+      "The last line is never a title",
+    ]),
+    [
+      { heading: true, text: "Luxurious Accommodation with Top-Notch Amenities" },
+      { heading: false, text: "Dar El Jeld offers a lavish stay." },
+      { heading: true, text: "Dining" },
+      { heading: false, text: "A restaurant, a bar." },
+      { heading: false, text: "Short, but a sentence." },
+      { heading: false, text: "The last line is never a title" },
+    ],
+  );
+  assert.deepEqual(descriptionBlocks(null), []);
 });
 
 test("facilityHighlights names what matters, in a fixed order", () => {

@@ -27,17 +27,29 @@ function fakeNuitee(list: unknown[], opts: { failList?: boolean; failDetails?: s
     const id = url.searchParams.get("hotelId")!;
     if (opts.failDetails?.includes(id)) return new Response("{}", { status: 500 });
     return Response.json({
-      data: { hotelDescription: `<p>${id} details.</p>`, hotelImages: [{ url: `https://static.cupid.travel/hotels/${id}-a.jpg`, defaultImage: true }], hotelFacilities: ["Spa"] },
+      data: {
+        hotelDescription: `<p>${id} details.</p>`,
+        hotelImages: [{ url: `https://static.cupid.travel/hotels/${id}-a.jpg`, defaultImage: true, caption: "pool" }],
+        hotelFacilities: ["Spa"],
+        policyAttributes: { checkIn: { from: "14:00" }, checkOut: { until: "11:00" } },
+      },
     });
   }) as unknown as typeof fetch;
   return { fetchImpl, calls };
 }
 
-function memoryStore(rows: (StoredHotel & Partial<HotelUpsert> & { featured?: boolean })[] = [], estates: string[] = []) {
+function memoryStore(rows: (StoredHotel & Omit<Partial<HotelUpsert>, "photo_captions"> & { featured?: boolean })[] = [], estates: string[] = []) {
   const db = new Map(rows.map((r) => [r.liteapi_id, { ...r }]));
   const store: HotelStore = {
     async existing() {
-      return [...db.values()].map(({ liteapi_id, slug, synced_at, photos, in_feed }) => ({ liteapi_id, slug, synced_at, photos: photos ?? null, in_feed }));
+      return [...db.values()].map(({ liteapi_id, slug, synced_at, photos, in_feed, photo_captions }) => ({
+        liteapi_id,
+        slug,
+        synced_at,
+        photos: photos ?? null,
+        in_feed,
+        ...(photo_captions !== undefined ? { photo_captions } : {}),
+      }));
     },
     async estateSlugs() {
       return estates;
@@ -72,6 +84,9 @@ test("a first sync adds every hotel with its details and a slug", async () => {
   assert.equal(fs.kind, "hotel");
   assert.equal(db.get("lp2")!.governorate_auto, "medenine");
   assert.equal(fs.synced_at, NOW.toISOString());
+  assert.equal(fs.hotel_type_id, 204);
+  assert.deepEqual(fs.photo_captions, ["pool"]);
+  assert.deepEqual([fs.checkin_time, fs.checkout_time], ["14:00", "11:00"]);
   const list = calls.filter((c) => c.startsWith("/v3.0/data/hotels"));
   assert.equal(list.length, 1, "one countrywide list");
   assert.match(list[0]!, /countryCode=TN/);
@@ -99,6 +114,21 @@ test("a later sync keeps slugs and the admin's choices, refreshes only stale det
   assert.equal(db.get("lp9")!.in_feed, false);
   assert.equal(db.get("lp3")!.kind, "dar");
   assert.deepEqual(r.byKind, { hotel: 2, dar: 1, home: 0 });
+});
+
+test("details saved before captions were kept are fetched again, however recent", async () => {
+  const recent = new Date(NOW.getTime() - 24 * 3600e3).toISOString();
+  const { fetchImpl, calls } = fakeNuitee([hotel("lp1", "Four Seasons Hotel Tunis", "Gammarth", TUNIS, { hotelTypeId: 206 }), hotel("lp2", "Hasdrubal Prestige", "Djerba", DJERBA)]);
+  const { store, db } = memoryStore([
+    { liteapi_id: "lp1", slug: "four-seasons", synced_at: recent, photos: ["https://static.cupid.travel/x.jpg"], in_feed: true, photo_captions: null },
+    { liteapi_id: "lp2", slug: "hasdrubal", synced_at: recent, photos: ["https://static.cupid.travel/y.jpg"], in_feed: true, photo_captions: [""] },
+  ]);
+  const r = await syncHotels(DESTS, store, { apiKey: "k", fetchImpl, now: NOW, retryDelayScale: 0 });
+  assert.equal(r.detailsFetched, 1);
+  assert.ok(calls.some((c) => c.includes("hotelId=lp1")) && !calls.some((c) => c.includes("hotelId=lp2")));
+  assert.deepEqual(db.get("lp1")!.photo_captions, ["pool"]);
+  assert.equal(db.get("lp1")!.hotel_type_id, 206, "the type comes with the list, every run");
+  assert.equal(db.get("lp2")!.hotel_type_id, 204);
 });
 
 test("a list that fails stops the sync before anything changes", async () => {
