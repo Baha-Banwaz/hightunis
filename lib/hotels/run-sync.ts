@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { notifyIndexNow, pageUrlsFor } from "../indexnow.ts";
+import { STAY_PAGES } from "../page-paths.ts";
 import { loadDestinations } from "../planner/data.ts";
 import { supabaseHotelStore } from "./store.ts";
 import { syncHotels, type SyncResult } from "./sync.ts";
@@ -14,7 +15,7 @@ export async function runHotelSync(): Promise<SyncResult> {
   const result = await syncHotels(await loadDestinations(), supabaseHotelStore, { apiKey });
   revalidatePath("/");
   revalidatePath("/listings");
-  revalidatePath("/listings/[id]", "page");
+  revalidatePath(STAY_PAGES, "page");
   revalidatePath("/sitemap.xml");
   // New stays have new pages: tell IndexNow after the response (production
   // only). Runs from the cron and the admin's Sync now, both route handlers.

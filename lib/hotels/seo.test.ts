@@ -150,6 +150,13 @@ test("alt texts: the caption when Nuitee gives one, else the town and the photo'
   assert.equal(captionLabel("recepcion & lobby"), "reception and lobby");
   assert.equal(captionLabel("Rooftop_Terrace"), "rooftop terrace");
   assert.equal(captionLabel(null), "");
+  // Categories that say nothing about the photo fall back to "photo N".
+  assert.equal(captionLabel("other"), "");
+  assert.equal(captionLabel(" Unknown "), "");
+  assert.deepEqual(photoAlts(stay({ photo_captions: ["building", "other"] })).slice(0, 2), [
+    "Dar El Jeld Hotel and Spa: building",
+    "Dar El Jeld Hotel and Spa, Tunis: photo 2",
+  ]);
 });
 
 test("JSON-LD: the right type, real fields only, and no ratings, stars or coordinates", () => {
