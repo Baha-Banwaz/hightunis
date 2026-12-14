@@ -345,10 +345,17 @@ const CAPTIONS: Record<string, string> = {
   "recepcion & lobby": "reception and lobby",
 };
 
+/** Categories that say nothing about the photo ("Dar Ben Gacem: other"): treated as no caption. */
+const EMPTY_CAPTIONS = new Set([
+  "other", "others", "unknown", "misc", "miscellaneous", "general", "default", "none", "n/a", "na",
+  "image", "images", "photo", "photos", "picture", "pictures", "property", "hotel",
+]);
+
 export function captionLabel(caption: string | null | undefined): string {
   const c = clean(caption).toLowerCase();
   if (!c) return "";
-  return (CAPTIONS[c] ?? c.replace(/_/g, " ").replace(/\s+/g, " ")).slice(0, 80).trim();
+  const label = (CAPTIONS[c] ?? c.replace(/_/g, " ").replace(/\s+/g, " ")).slice(0, 80).trim();
+  return EMPTY_CAPTIONS.has(label) ? "" : label;
 }
 
 /**
