@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import {
+  easeInOut,
   motion,
   transform,
   useMotionValueEvent,
@@ -17,8 +18,10 @@ import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
 
 /*
  * Driven by the hero's scrollYProgress, no timer. The page turns white
- * between 0.01 and 0.25; over the same stretch the glass bar fills with
- * dark glass, in step with the wordmark.
+ * between 0.01 and 0.3; over the same stretch the glass bar fills with
+ * dark glass, in step with the wordmark. The turn eases in and out
+ * (TURN_EASE), so it starts and settles gently and passes quickly through
+ * the middle, where the letters and the page are the same shade.
  *
  * Function-form transforms on purpose: framer-motion 12 hands a range-mapped
  * value derived from useScroll to a native ScrollTimeline, which with this
@@ -26,16 +29,17 @@ import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
  * never accelerated, so it follows exactly the progress the hero uses.
  */
 export const TURN_START = 0.01;
-export const TURN_END = 0.25;
+export const TURN_END = 0.3;
+export const TURN_EASE = easeInOut;
 // The dimming layer under the glass's highlights. Apple puts about 35%
 // black under clear glass over bright media; this starts lighter on the
 // photo and deepens as the page turns white, until the bar is dark glass
 // over the photo that HomeHero keeps showing behind it.
-const toDim = transform([TURN_START, TURN_END], [0.18, 0.62]);
+const toDim = transform([TURN_START, TURN_END], [0.18, 0.62], { ease: TURN_EASE });
 const LENS_ID = "hero-glass-lens";
 // Less blur than the plain pane: with the lens, the bending is what reads as glass.
 const LENS_FILTER = `url(#${LENS_ID}) blur(7px) saturate(185%) brightness(1.05)`;
-const toInk = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"]);
+const toInk = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"], { ease: TURN_EASE });
 // A soft shade keeps the white line readable on the photo, gone by the time it is black.
 const toInkShadow = transform([TURN_START, 0.15], ["0 1px 14px rgba(0, 0, 0, 0.55)", "0 1px 14px rgba(0, 0, 0, 0)"]);
 

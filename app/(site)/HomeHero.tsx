@@ -4,13 +4,15 @@ import { useRef } from "react";
 import Image from "next/image";
 import { motion, transform, useScroll, useTransform } from "framer-motion";
 import PartnerLogos from "@/app/components/PartnerLogos";
-import HeroPlannerBar, { TURN_END, TURN_START } from "./HeroPlannerBar";
+import HeroPlannerBar, { TURN_EASE, TURN_END, TURN_START } from "./HeroPlannerBar";
 import { BAR_BOX, HERO_IMAGE, HERO_STACK, WORDMARK } from "@/app/components/heroLayout";
 
 // Function form, for the reason given in HeroPlannerBar: a range-mapped
 // value from useScroll can be handed to a native ScrollTimeline that does
 // not follow this hero's progress.
-const toWordmarkColor = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"]);
+const toWordmarkColor = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"], { ease: TURN_EASE });
+// The white veil, on the same eased turn as the letters and the bar.
+const toVeil = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 0)", "rgba(255, 255, 255, 1)"], { ease: TURN_EASE });
 
 export default function HomeHero() {
   const containerRef = useRef(null);
@@ -19,7 +21,7 @@ export default function HomeHero() {
     offset: ["start start", "end start"],
   });
 
-  const bgWhiteValue = useTransform(scrollYProgress, [0.01, 0.25], ["rgba(255, 255, 255, 0)", "rgba(255, 255, 255, 1)"]);
+  const bgWhiteValue = useTransform(scrollYProgress, toVeil);
   const wordmarkColor = useTransform(scrollYProgress, toWordmarkColor);
   const subTextOpacity = useTransform(scrollYProgress, [0, 0.1], [1, 0]);
   const scaleImage = useTransform(scrollYProgress, [0, 1], [1, 1.15]);
@@ -99,7 +101,7 @@ export default function HomeHero() {
       </div>
 
       {/* The hero is 180vh, so its frame stays pinned for 80vh of scroll.
-          The photo finishes fading to white at 0.25 x 180vh = 45vh, and the
+          The photo finishes fading to white at 0.3 x 180vh = 54vh, and the
           AI planner bar then holds on a clean white screen for the rest of
           the pinned stretch before the partner logos come up. */}
       <PartnerLogos />

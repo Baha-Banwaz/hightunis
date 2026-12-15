@@ -22,8 +22,9 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (reduced.matches) return;
 
+    // A long, soft glide: each wheel move eases out over 1.5 s.
     const lenis = new Lenis({
-      duration: 1.2,
+      duration: 1.5,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       orientation: "vertical",
       gestureOrientation: "vertical",
