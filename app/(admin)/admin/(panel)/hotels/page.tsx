@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ExternalLink, RefreshCw, Star } from "lucide-react";
+import { ArrowDown, ArrowUp, ExternalLink, Plus, RefreshCw, Star, X } from "lucide-react";
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
 import { placeLine } from "@/lib/hotels/place";
 import { GOVERNORATES, governorateName } from "@/lib/hotels/governorates";
@@ -13,7 +13,8 @@ const oneDecimal = (v: number | string | null) => (v === null || v === "" || Num
 // The stays from Nuitee (hotels, dars, villas). The list itself is automatic
 // (the daily sync keeps Tunisia's best-rated stays); here the admin picks
 // which are featured on the homepage, in what order, hides any they don't
-// want on the site, and corrects a governorate the sync got wrong.
+// want on the site, corrects a governorate the sync got wrong, and writes a
+// stay's SEO texts and its guide ("The HighTunis guide" on its page).
 
 type Kind = "hotel" | "dar" | "home";
 const KIND_NAMES: Record<Kind, string> = { hotel: "Hotel", dar: "Dar", home: "Villa" };
@@ -45,6 +46,16 @@ interface Hotel {
   /** What the page generates, shown when the fields are empty. */
   auto_title: string;
   auto_description: string;
+  /** "The HighTunis guide"; absent until supabase-phase13-stay-guides.sql has run. */
+  guide_best_for?: string | null;
+  guide_body?: string | null;
+  guide_good_to_know?: string[] | null;
+  guide_faqs?: GuideFaq[] | null;
+}
+
+interface GuideFaq {
+  q: string;
+  a: string;
 }
 
 interface LiteapiMode {
@@ -60,6 +71,7 @@ interface SyncResult {
   detailsFailed: string[];
   detailsWaiting?: number;
   byKind?: Record<Kind, number>;
+  guides?: { filled: string[]; missing: string[]; skipped?: string };
 }
 
 function when(iso: string | null): string {
@@ -184,6 +196,142 @@ function SeoEditor({
   );
 }
 
+const FIELD_LABEL = "text-[10px] font-bold uppercase tracking-[2px] text-black/60";
+const FIELD = "bg-white border border-black/20 px-3 py-2 text-sm font-medium";
+
+/**
+ * A stay's guide, shown on its page as "The HighTunis guide" in place of
+ * the partner's "About the hotel" text. Empty text: no guide, the page shows
+ * the partner's text again.
+ */
+function GuideEditor({
+  hotel,
+  available,
+  busy,
+  onSave,
+  onClose,
+}: {
+  hotel: Hotel;
+  available: boolean;
+  busy: boolean;
+  onSave: (guide: { bestFor: string; body: string; goodToKnow: string[]; faqs: GuideFaq[] }) => void;
+  onClose: () => void;
+}) {
+  const [bestFor, setBestFor] = useState(hotel.guide_best_for ?? "");
+  const [body, setBody] = useState(hotel.guide_body ?? "");
+  const [goodToKnow, setGoodToKnow] = useState((hotel.guide_good_to_know ?? []).join("\n"));
+  const [faqs, setFaqs] = useState<GuideFaq[]>(hotel.guide_faqs?.length ? hotel.guide_faqs : [{ q: "", a: "" }]);
+  const setFaq = (i: number, part: keyof GuideFaq, value: string) =>
+    setFaqs((list) => list.map((f, j) => (j === i ? { ...f, [part]: value } : f)));
+  const halfFaq = faqs.some((f) => !f.q.trim() !== !f.a.trim());
+
+  if (!available) {
+    return (
+      <p className="text-sm font-semibold text-amber-900">
+        Guides need the new database columns: run supabase-phase13-stay-guides.sql in Supabase, then reload this page.
+      </p>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-4 max-w-3xl"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave({ bestFor, body, goodToKnow: goodToKnow.split("\n"), faqs });
+      }}
+    >
+      <p className="text-xs text-black/60 font-medium">
+        Shown on the stay&apos;s page as &quot;The HighTunis guide&quot;, in place of the partner&apos;s description, and
+        the questions are given to search engines as FAQs. With no text, the page shows the partner&apos;s description
+        again. Use only facts that are true of the stay.
+      </p>
+      <label className="flex flex-col gap-1">
+        <span className={FIELD_LABEL}>Best for</span>
+        <input value={bestFor} maxLength={400} onChange={(e) => setBestFor(e.target.value)} className={FIELD} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className={FIELD_LABEL}>Text</span>
+        <textarea value={body} maxLength={20000} rows={12} onChange={(e) => setBody(e.target.value)} className={FIELD} />
+        <span className="text-[11px] font-semibold text-black/40">
+          A blank line starts a new paragraph. Start lines with &quot;- &quot; for a list. **bold**, [link text](https://...).
+        </span>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className={FIELD_LABEL}>Good to know, one per line</span>
+        <textarea value={goodToKnow} rows={5} onChange={(e) => setGoodToKnow(e.target.value)} className={FIELD} />
+      </label>
+      <fieldset className="flex flex-col gap-3">
+        <legend className={`${FIELD_LABEL} mb-1`}>FAQs</legend>
+        {faqs.map((f, i) => (
+          <div key={i} className="flex gap-2 items-start">
+            <div className="flex flex-col gap-1 flex-1">
+              <input
+                aria-label={`Question ${i + 1}`}
+                placeholder="Question"
+                value={f.q}
+                maxLength={300}
+                onChange={(e) => setFaq(i, "q", e.target.value)}
+                className={`${FIELD} font-semibold`}
+              />
+              <textarea
+                aria-label={`Answer ${i + 1}`}
+                placeholder="Answer"
+                value={f.a}
+                maxLength={3000}
+                rows={2}
+                onChange={(e) => setFaq(i, "a", e.target.value)}
+                className={FIELD}
+              />
+            </div>
+            <button
+              type="button"
+              aria-label={`Remove question ${i + 1}`}
+              onClick={() => setFaqs((list) => list.filter((_, j) => j !== i))}
+              className="p-2 hover:bg-black/5"
+            >
+              <X size={14} aria-hidden />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          disabled={faqs.length >= 30}
+          onClick={() => setFaqs((list) => [...list, { q: "", a: "" }])}
+          className="self-start inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-[2px] border-b border-black/20 hover:opacity-60 disabled:opacity-30"
+        >
+          <Plus size={12} aria-hidden />
+          Add a question
+        </button>
+        {halfFaq && <p className="text-[11px] font-semibold text-amber-700">Every question needs an answer.</p>}
+      </fieldset>
+      <div className="flex gap-3">
+        <button
+          type="submit"
+          disabled={busy || halfFaq}
+          className="bg-black text-white px-5 py-2 text-[10px] font-bold uppercase tracking-[2px] disabled:opacity-40"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          disabled={busy || !hotel.guide_body}
+          onClick={() => {
+            if (confirm(`Remove the guide from ${hotel.name}? Its page goes back to the partner's description.`)) {
+              onSave({ bestFor: "", body: "", goodToKnow: [], faqs: [] });
+            }
+          }}
+          className="border border-black/20 px-5 py-2 text-[10px] font-bold uppercase tracking-[2px] disabled:opacity-30"
+        >
+          Remove guide
+        </button>
+        <button type="button" onClick={onClose} className="px-3 py-2 text-[10px] font-bold uppercase tracking-[2px] text-black/60">
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function AdminHotels() {
   const router = useRouter();
   const [hotels, setHotels] = useState<Hotel[]>([]);
@@ -200,7 +348,9 @@ export default function AdminHotels() {
   const [region, setRegion] = useState("");
   const [kind, setKind] = useState("");
   const [page, setPage] = useState(0);
-  const [seoOpen, setSeoOpen] = useState<string | null>(null);
+  // The SEO or guide form open under a row.
+  const [editor, setEditor] = useState<{ id: string; form: "seo" | "guide" } | null>(null);
+  const [guidesReady, setGuidesReady] = useState(true);
 
   const load = useCallback(
     async () => {
@@ -219,6 +369,7 @@ export default function AdminHotels() {
       setHotels(body.hotels);
       setLastSync(body.lastSync);
       setLiteapi(body.liteapi ?? null);
+      setGuidesReady(body.guides !== false);
       setLoading(false);
     },
     [router],
@@ -296,7 +447,20 @@ export default function AdminHotels() {
     const ok = await patch(`seo:${h.id}`, { id: h.id, seo_title, seo_description }, (list) =>
       list.map((x) => (x.id === h.id ? { ...x, seo_title, seo_description } : x)),
     );
-    if (ok) setSeoOpen(null);
+    if (ok) setEditor(null);
+  };
+
+  const saveGuide = async (h: Hotel, g: { bestFor: string; body: string; goodToKnow: string[]; faqs: GuideFaq[] }) => {
+    const fields = {
+      guide_best_for: g.bestFor.trim() || null,
+      guide_body: g.body.trim() || null,
+      guide_good_to_know: g.goodToKnow.map((s) => s.trim()).filter(Boolean),
+      guide_faqs: g.faqs.map((f) => ({ q: f.q.trim(), a: f.a.trim() })).filter((f) => f.q || f.a),
+    };
+    const ok = await patch(`guide:${h.id}`, { id: h.id, ...fields }, (list) =>
+      list.map((x) => (x.id === h.id ? { ...x, ...fields } : x)),
+    );
+    if (ok) setEditor(null);
   };
 
   const move = (id: string, dir: -1 | 1) => {
@@ -370,6 +534,13 @@ export default function AdminHotels() {
           )}
           {syncResult.added.length > 0 && <p>{`Added: ${syncResult.added.join(", ")}.`}</p>}
           {syncResult.dropped.length > 0 && <p>{`No longer matching, taken off the site: ${syncResult.dropped.join(", ")}.`}</p>}
+          {(syncResult.guides?.filled.length ?? 0) > 0 && (
+            <p>{`Stay guides added: ${syncResult.guides!.filled.length} (${syncResult.guides!.filled.join(", ")}).`}</p>
+          )}
+          {syncResult.guides?.skipped && <p className="text-amber-800">{`Stay guides not added: ${syncResult.guides.skipped}`}</p>}
+          {(syncResult.guides?.missing.length ?? 0) > 0 && (
+            <p className="text-amber-800">{`Stay guides with no matching stay: ${syncResult.guides!.missing.join(", ")}.`}</p>
+          )}
           {syncResult.detailsFailed.length > 0 && (
             <p className="text-red-700">{`Details not refreshed (retried next sync): ${syncResult.detailsFailed.join(", ")}.`}</p>
           )}
@@ -456,6 +627,8 @@ export default function AdminHotels() {
                 const onSite = h.in_feed && !h.hidden;
                 const price = prices[h.liteapi_id];
                 const custom = !!(h.seo_title || h.seo_description);
+                const hasGuide = !!h.guide_body;
+                const open = editor?.id === h.id ? editor.form : null;
                 return (
                   <Fragment key={h.id}>
                   <tr className={`border-b border-black/5 ${onSite ? "" : "opacity-60"}`}>
@@ -480,16 +653,28 @@ export default function AdminHotels() {
                           <p className="text-[11px] font-semibold text-black/50">
                             {`${KIND_NAMES[h.kind] ?? "Hotel"} · ${placeLine(h.city, governorateName(h.governorate) || placeName(h.destination_slug))}`}
                           </p>
-                          <button
-                            type="button"
-                            aria-expanded={seoOpen === h.id}
-                            onClick={() => setSeoOpen(seoOpen === h.id ? null : h.id)}
-                            className={`mt-1 text-[10px] font-bold uppercase tracking-[2px] border-b ${
-                              custom ? "text-black border-black" : "text-black/40 border-black/20"
-                            } hover:opacity-60`}
-                          >
-                            {custom ? "SEO: custom" : "SEO: generated"}
-                          </button>
+                          <div className="flex gap-4">
+                            <button
+                              type="button"
+                              aria-expanded={open === "seo"}
+                              onClick={() => setEditor(open === "seo" ? null : { id: h.id, form: "seo" })}
+                              className={`mt-1 text-[10px] font-bold uppercase tracking-[2px] border-b ${
+                                custom ? "text-black border-black" : "text-black/40 border-black/20"
+                              } hover:opacity-60`}
+                            >
+                              {custom ? "SEO: custom" : "SEO: generated"}
+                            </button>
+                            <button
+                              type="button"
+                              aria-expanded={open === "guide"}
+                              onClick={() => setEditor(open === "guide" ? null : { id: h.id, form: "guide" })}
+                              className={`mt-1 text-[10px] font-bold uppercase tracking-[2px] border-b ${
+                                hasGuide ? "text-black border-black" : "text-black/40 border-black/20"
+                              } hover:opacity-60`}
+                            >
+                              {hasGuide ? "Guide: written" : "Guide: none"}
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -604,15 +789,25 @@ export default function AdminHotels() {
                       />
                     </td>
                   </tr>
-                  {seoOpen === h.id && (
+                  {open && (
                     <tr className="border-b border-black/10 bg-black/[0.02]">
                       <td colSpan={8} className="px-4 py-5">
-                        <SeoEditor
-                          hotel={h}
-                          busy={busy !== null}
-                          onSave={(title, description) => void saveSeo(h, title, description)}
-                          onClose={() => setSeoOpen(null)}
-                        />
+                        {open === "seo" ? (
+                          <SeoEditor
+                            hotel={h}
+                            busy={busy !== null}
+                            onSave={(title, description) => void saveSeo(h, title, description)}
+                            onClose={() => setEditor(null)}
+                          />
+                        ) : (
+                          <GuideEditor
+                            hotel={h}
+                            available={guidesReady}
+                            busy={busy !== null}
+                            onSave={(guide) => void saveGuide(h, guide)}
+                            onClose={() => setEditor(null)}
+                          />
+                        )}
                       </td>
                     </tr>
                   )}

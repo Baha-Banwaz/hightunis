@@ -10,14 +10,16 @@ import { cardStay, liteapiMode, minRates, todayInTunis } from "@/lib/hotels/pric
 import { stayDescription, stayTitle, type SeoStay } from "@/lib/hotels/seo";
 
 // The admin's Hotels page: every synced stay (shown, hidden, or no longer
-// in Nuitee's list), and the featured / hidden / order / governorate / SEO
-// controls. Only those columns (governorate_override for the governorate)
-// are ever written here; the rest belongs to the sync.
+// in Nuitee's list), and the featured / hidden / order / governorate / SEO /
+// guide controls. Only those columns (governorate_override for the
+// governorate) are ever written here; the rest belongs to the sync.
 
 export const dynamic = "force-dynamic";
 
 const COLUMNS =
   "id, liteapi_id, slug, name, kind, city, governorate, governorate_auto, governorate_override, destination_slug, stars, rating, review_count, photos, in_feed, featured, featured_order, hidden, updated_at, seo_title, seo_description, hotel_type_id, address, facilities, description";
+/** Phase 13 (supabase-phase13-stay-guides.sql): read only once it has run. */
+const GUIDE_COLUMNS = "guide_best_for, guide_body, guide_good_to_know, guide_faqs";
 
 async function authorised() {
   return verifySessionToken((await cookies()).get(ADMIN_COOKIE)?.value);
@@ -46,12 +48,17 @@ async function keyMode(rows: { liteapi_id?: string; in_feed?: boolean; hidden?: 
 
 export async function GET() {
   if (!(await authorised())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { data, error } = await supabaseAdmin
-    .from("hotels")
-    .select(COLUMNS)
-    .order("featured", { ascending: false })
-    .order("featured_order", { ascending: true, nullsFirst: false })
-    .order("rating", { ascending: false, nullsFirst: false });
+  const read = (columns: string) =>
+    supabaseAdmin
+      .from("hotels")
+      .select(columns)
+      .order("featured", { ascending: false })
+      .order("featured_order", { ascending: true, nullsFirst: false })
+      .order("rating", { ascending: false, nullsFirst: false });
+  let { data, error } = await read(`${COLUMNS}, ${GUIDE_COLUMNS}`);
+  // Before the phase-13 SQL: the list without guides (the editor says why).
+  const guides = error?.code !== "42703";
+  if (!guides) ({ data, error } = await read(COLUMNS));
   if (error) {
     console.error("[admin/hotels] read failed:", error.message);
     return NextResponse.json(
@@ -65,6 +72,7 @@ export async function GET() {
   const lastSync = rows.reduce<string | null>((max, r) => (!max || r.updated_at > max ? r.updated_at : max), null);
   return NextResponse.json({
     lastSync,
+    guides,
     liteapi: await keyMode((data ?? []) as { liteapi_id?: string; in_feed?: boolean; hidden?: boolean; kind?: string }[]),
     // The texts the page generates, shown in the SEO editor as what an empty field means.
     hotels: rows.map((r) => {
@@ -128,6 +136,16 @@ export async function PATCH(req: Request) {
       console.error("[admin/hotels] seo failed:", error.message);
       return NextResponse.json({ error: "Could not save. Has supabase-phase12-seo.sql been run?" }, { status: 500 });
     }
+  } else if ("guide_body" in input) {
+    const { id, ...guide } = input;
+    const { data, error } = await supabaseAdmin.from("hotels").update(guide).eq("id", id).select("slug, in_feed, hidden");
+    if (error) {
+      console.error("[admin/hotels] guide failed:", error.message);
+      return NextResponse.json({ error: "Could not save. Has supabase-phase13-stay-guides.sql been run?" }, { status: 500 });
+    }
+    // The page's text changed: tell IndexNow after the response (production only).
+    const urls = pageUrlsFor("hotels", (data ?? []).filter((r) => r.in_feed && !r.hidden));
+    if (urls.length) after(() => notifyIndexNow(urls));
   } else if ("governorate" in input) {
     const { error } = await supabaseAdmin.from("hotels").update({ governorate_override: input.governorate }).eq("id", input.id);
     if (error) {
