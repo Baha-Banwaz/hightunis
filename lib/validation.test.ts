@@ -227,3 +227,37 @@ test("a stay's own SEO title and description: trimmed, blank means generated, li
   assert.ok(untouched.ok);
   assert.equal("seo_title" in untouched.data, false, "a toggle never clears them");
 });
+
+test("a stay's guide: trimmed, empty items dropped, empty means none, FAQs in full pairs", () => {
+  const id = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+  const r = adminHotelPatchSchema.safeParse({
+    id,
+    guide_best_for: " Couples. ",
+    guide_body: "First paragraph.\r\n\r\nSecond.  ",
+    guide_good_to_know: [" No pool. ", "", "  "],
+    guide_faqs: [{ q: " Pool? ", a: " No. " }, { q: "", a: "" }],
+  });
+  assert.ok(r.success);
+  assert.deepEqual(r.data, {
+    id,
+    guide_best_for: "Couples.",
+    guide_body: "First paragraph.\n\nSecond.",
+    guide_good_to_know: ["No pool."],
+    guide_faqs: [{ q: "Pool?", a: "No." }],
+  });
+
+  const empty = adminHotelPatchSchema.safeParse({ id, guide_best_for: "", guide_body: "  ", guide_good_to_know: [""], guide_faqs: [] });
+  assert.ok(empty.success);
+  assert.deepEqual(empty.data, { id, guide_best_for: null, guide_body: null, guide_good_to_know: null, guide_faqs: null });
+
+  const base = { id, guide_best_for: null, guide_body: "x", guide_good_to_know: [], guide_faqs: [] };
+  assert.ok(!adminHotelPatchSchema.safeParse({ ...base, guide_faqs: [{ q: "Pool?", a: "" }] }).success, "a question needs an answer");
+  assert.ok(!adminHotelPatchSchema.safeParse({ ...base, guide_faqs: [{ q: "Pool?", a: "No.", extra: 1 }] }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ ...base, guide_body: "x".repeat(20001) }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ ...base, guide_best_for: "x".repeat(401) }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ ...base, guide_good_to_know: Array(31).fill("x") }).success);
+  assert.ok(!adminHotelPatchSchema.safeParse({ ...base, hidden: true }).success, "one change at a time");
+  const missing: Partial<typeof base> = { ...base };
+  delete missing.guide_faqs;
+  assert.ok(!adminHotelPatchSchema.safeParse(missing).success, "all four fields are sent together");
+});

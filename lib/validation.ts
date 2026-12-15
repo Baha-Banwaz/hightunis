@@ -406,10 +406,52 @@ export function parseAdminPayload(
 // Admin: the Hotels page
 // ---------------------------------------------------------------------------
 
+// "The HighTunis guide" on a stay (supabase-phase13-stay-guides.sql has the same limits).
+export const GUIDE_BEST_FOR_MAX = 400;
+export const GUIDE_BODY_MAX = 20000;
+export const GUIDE_LIST_MAX = 30;
+export const GUIDE_ITEM_MAX = 600;
+export const GUIDE_QUESTION_MAX = 300;
+export const GUIDE_ANSWER_MAX = 3000;
+
+/** Multi-line text, Windows line ends made plain; empty: null. */
+const optionalLongText = (max: number) =>
+  z
+    .union([z.string(), z.null()])
+    .transform((v) => (v === null ? null : clean(v.replace(/\r\n?/g, "\n")) || null))
+    .pipe(z.string().max(max).nullable());
+
+/** The guide's fields as the admin saves them: empty items dropped, an empty list null. */
+const adminGuideSchema = z
+  .object({
+    id: z.uuid(),
+    guide_best_for: optionalText(GUIDE_BEST_FOR_MAX),
+    guide_body: optionalLongText(GUIDE_BODY_MAX),
+    guide_good_to_know: z
+      .array(z.string().transform(clean).pipe(z.string().max(GUIDE_ITEM_MAX)))
+      .max(GUIDE_LIST_MAX)
+      .transform((items) => items.filter(Boolean))
+      .transform((items) => (items.length ? items : null)),
+    guide_faqs: z
+      .array(
+        z
+          .object({
+            q: z.string().transform(clean).pipe(z.string().max(GUIDE_QUESTION_MAX)),
+            a: z.string().transform(clean).pipe(z.string().max(GUIDE_ANSWER_MAX)),
+          })
+          .strict(),
+      )
+      .max(GUIDE_LIST_MAX)
+      .transform((faqs) => faqs.filter((f) => f.q || f.a))
+      .refine((faqs) => faqs.every((f) => f.q && f.a), "Every question needs an answer, and every answer a question.")
+      .transform((faqs) => (faqs.length ? faqs : null)),
+  })
+  .strict();
+
 /**
  * One toggle on a stay, its governorate set by hand (null: back to the
- * sync's), its own SEO title and description (empty: generated), or the
- * featured stays' new order (ids, first first).
+ * sync's), its own SEO title and description (empty: generated), its guide,
+ * or the featured stays' new order (ids, first first).
  */
 export const adminHotelPatchSchema = z.union([
   z.object({ id: z.uuid(), featured: z.boolean() }).strict(),
@@ -418,5 +460,6 @@ export const adminHotelPatchSchema = z.union([
   z
     .object({ id: z.uuid(), seo_title: optionalText(SEO_TITLE_MAX), seo_description: optionalText(SEO_DESCRIPTION_MAX) })
     .strict(),
+  adminGuideSchema,
   z.object({ order: z.array(z.uuid()).min(1).max(100) }).strict(),
 ]);

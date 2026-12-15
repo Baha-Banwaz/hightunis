@@ -5,6 +5,7 @@ import { JsonLd, breadcrumbSchema, staySchema } from "@/lib/structured-data";
 import { brandSafe } from "@/app/components/Brand";
 import { descriptionBlocks, facilityHighlights } from "@/lib/hotels/content";
 import { photoAlts } from "@/lib/hotels/seo";
+import { guideBlocks, guideFaqJsonLd, guideSpans, stayGuide, type GuideSpan } from "@/lib/hotels/stay-guides";
 import { RATING_LABEL, ratingLine, stayBadge, stayPlace, type HotelPageRow } from "@/lib/hotels/queries";
 import PropertyGallery from "./PropertyGallery";
 import HotelBooking from "./HotelBooking";
@@ -12,6 +13,41 @@ import HotelBooking from "./HotelBooking";
 // A stay's page (hotel, dar or villa from Nuitee). The text and photos come
 // from the daily sync; the prices and the Book link are fetched live by
 // HotelBooking. Villas and homes are on request: the concierge books them.
+// A stay with our own write-up shows "The HighTunis guide" in place of the
+// partner's description.
+
+const LABEL = "text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-8 border-b border-black/20 pb-4";
+const SUBHEAD = "text-sm font-black uppercase tracking-[2px]";
+const TEXT = "text-base font-medium leading-[1.75] text-black/75";
+
+/** A line of the guide: plain text, **bold**, and links (only https:// or the site's own paths). */
+function Spans({ spans }: { spans: GuideSpan[] }) {
+  return spans.map((s, i) =>
+    s.href ? (
+      s.href.startsWith("/") ? (
+        <Link key={i} href={s.href} className="text-black border-b border-black hover:opacity-50 transition-opacity">
+          {brandSafe(s.text)}
+        </Link>
+      ) : (
+        <a
+          key={i}
+          href={s.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-black border-b border-black hover:opacity-50 transition-opacity"
+        >
+          {brandSafe(s.text)}
+        </a>
+      )
+    ) : s.bold ? (
+      <strong key={i} className="font-bold text-black">
+        {brandSafe(s.text)}
+      </strong>
+    ) : (
+      <span key={i}>{brandSafe(s.text)}</span>
+    ),
+  );
+}
 
 export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
   const onRequest = hotel.kind === "home";
@@ -21,6 +57,8 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
     { name: hotel.name, href: `/listings/${hotel.slug}` },
   ];
   const photos = hotel.photos ?? [];
+  const guide = stayGuide(hotel);
+  const faqSchema = guide && guideFaqJsonLd(guide.faqs);
   // Nuitee's section titles show as headings, even those its HTML didn't mark.
   const blocks = descriptionBlocks(hotel.description);
   // The first real paragraph is set large, as the estates' intro is.
@@ -44,6 +82,7 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
       <div className="max-w-[1600px] mx-auto px-6 lg:px-12">
         <JsonLd data={breadcrumbSchema(trail)} />
         <JsonLd data={staySchema(hotel)} />
+        {faqSchema && <JsonLd data={faqSchema} />}
         <Breadcrumbs trail={trail} />
 
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-8 mb-16 border-b-2 border-black pb-8">
@@ -77,35 +116,93 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-24 relative">
           <div className="lg:col-span-8">
-            <h2 className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-8 border-b border-black/20 pb-4">
-              {`About the ${noun}`}
-            </h2>
-            <div className="flex flex-col gap-6 mb-20 max-w-3xl">
-              {blocks.map(({ heading, text: para }, i) =>
-                heading ? (
-                  <h3 key={i} className="text-sm font-black uppercase tracking-[2px] mt-6">
-                    {brandSafe(para)}
-                  </h3>
-                ) : (
-                  <p
-                    key={i}
-                    className={
-                      i === lead
-                        ? "text-xl md:text-2xl font-medium leading-[1.4] tracking-tight"
-                        : "text-base font-medium leading-[1.75] text-black/75"
-                    }
-                  >
-                    {brandSafe(para)}
-                  </p>
-                ),
-              )}
-            </div>
+            {guide ? (
+              <section aria-labelledby="guide" className="mb-20 max-w-3xl">
+                <h2 id="guide" className={LABEL}>
+                  {brandSafe("The HighTunis guide")}
+                </h2>
+                <div className="flex flex-col gap-6">
+                  {guide.bestFor && (
+                    <p className="text-xl md:text-2xl font-medium leading-[1.4] tracking-tight">
+                      <strong className="font-bold">Best for:</strong> {brandSafe(guide.bestFor)}
+                    </p>
+                  )}
+                  {guideBlocks(guide.body).map((b, i) =>
+                    b.type === "h" ? (
+                      <h3 key={i} className={`${SUBHEAD} mt-6`}>
+                        {brandSafe(b.text)}
+                      </h3>
+                    ) : b.type === "ul" ? (
+                      <ul key={i} className={`${TEXT} list-disc pl-5 flex flex-col gap-2 marker:text-black/40`}>
+                        {b.items.map((item, j) => (
+                          <li key={j}>
+                            <Spans spans={item} />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p key={i} className={TEXT}>
+                        <Spans spans={b.spans} />
+                      </p>
+                    ),
+                  )}
+                </div>
+                {guide.goodToKnow.length > 0 && (
+                  <>
+                    <h3 className={`${SUBHEAD} mt-12 mb-6`}>Good to know</h3>
+                    <ul className={`${TEXT} list-disc pl-5 flex flex-col gap-3 marker:text-black/40`}>
+                      {guide.goodToKnow.map((item, i) => (
+                        <li key={i}>
+                          <Spans spans={guideSpans(item)} />
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {guide.faqs.length > 0 && (
+                  <>
+                    <h3 className={`${SUBHEAD} mt-12 mb-6`}>FAQs</h3>
+                    <div className="flex flex-col gap-8">
+                      {guide.faqs.map((f, i) => (
+                        // As plain text: the FAQPage data above carries the same words.
+                        <div key={i}>
+                          <h4 className="text-lg font-bold tracking-tight mb-2">{brandSafe(f.q)}</h4>
+                          <p className={TEXT}>{brandSafe(f.a)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+            ) : (
+              <>
+                <h2 className={LABEL}>{`About the ${noun}`}</h2>
+                <div className="flex flex-col gap-6 mb-20 max-w-3xl">
+                  {blocks.map(({ heading, text: para }, i) =>
+                    heading ? (
+                      <h3 key={i} className="text-sm font-black uppercase tracking-[2px] mt-6">
+                        {brandSafe(para)}
+                      </h3>
+                    ) : (
+                      <p
+                        key={i}
+                        className={
+                          i === lead
+                            ? "text-xl md:text-2xl font-medium leading-[1.4] tracking-tight"
+                            : "text-base font-medium leading-[1.75] text-black/75"
+                        }
+                      >
+                        {brandSafe(para)}
+                      </p>
+                    ),
+                  )}
+                </div>
+              </>
+            )}
 
             {highlights.length > 0 && (
               <>
-                <h2 className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-8 border-b border-black/20 pb-4">
-                  Highlights
-                </h2>
+                <h2 className={LABEL}>Highlights</h2>
                 <ul className="grid grid-cols-2 lg:grid-cols-3 gap-y-8 gap-x-6 mb-12">
                   {highlights.map((label) => (
                     <li key={label} className="flex items-center gap-3">

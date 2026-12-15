@@ -95,6 +95,8 @@ export function autoNotifyEnabled(): boolean {
 export async function notifyIndexNow(urls: readonly string[]): Promise<void> {
   if (!urls.length || !autoNotifyEnabled()) return;
   try {
+    // The URLs in the log, so a ping can be checked afterwards.
+    console.log(`[indexnow] notify ${urls.length}: ${urls.join(" ")}`);
     await submitToIndexNow(urls);
   } catch (err) {
     console.error("[indexnow] notify failed", err instanceof Error ? err.message : err);
