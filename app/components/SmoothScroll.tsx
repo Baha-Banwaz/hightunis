@@ -22,17 +22,13 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (reduced.matches) return;
 
-    // Smooth, but close behind the wheel: each frame closes 14% of the
-    // distance left (Lenis evens this out across refresh rates), so a flick
-    // settles in about half a second. The earlier fixed 1.2 s glide, with
-    // the wheel sped up by 1.2, kept the page moving well after the hand had
-    // stopped, which read as lag.
     const lenis = new Lenis({
-      lerp: 0.14,
+      duration: 1.2,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       orientation: "vertical",
       gestureOrientation: "vertical",
       smoothWheel: true,
-      wheelMultiplier: 1,
+      wheelMultiplier: 1.2,
       touchMultiplier: 2,
     });
     lenisRef.current = lenis;

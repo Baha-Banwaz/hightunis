@@ -58,15 +58,7 @@ export default function HomeHero() {
             className="absolute inset-0 z-10 w-full mix-blend-screen pointer-events-none"
           >
             <div className={HERO_STACK}>
-              {/* A thin white edge that stays white: halfway through the turn
-                  the letters and the veil are the same shade and the word
-                  melted away, but the edge keeps it readable until the
-                  letters are cut-outs. On the white page it is invisible. */}
-              <motion.h1
-                translate="no"
-                className={WORDMARK}
-                style={{ color: wordmarkColor, WebkitTextStroke: "max(1px, 0.012em) #fff" }}
-              >
+              <motion.h1 translate="no" className={WORDMARK} style={{ color: wordmarkColor }}>
                 {/* Read as one word; the letters are separate only so they
                     can come in one after another on the first visit. */}
                 <span className="sr-only">HIGHTUNIS</span>
