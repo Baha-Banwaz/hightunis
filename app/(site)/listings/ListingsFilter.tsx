@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 /**
@@ -21,6 +22,8 @@ import { useSyncExternalStore, type ReactNode } from "react";
  */
 
 export type FilterOption = { value: string; label: string };
+/** A region's guide: where it is and the place it is about ("Tunis"). */
+export type RegionGuideLink = { href: string; place: string };
 
 const URL_EVENT = "hightunis:listings-filter";
 
@@ -53,6 +56,7 @@ export default function ListingsFilter({
   types,
   regionOptions,
   typeOptions,
+  guides = {},
   children,
 }: {
   /** One entry per child, in the same order: its governorate (null: shown under "all" only). */
@@ -62,6 +66,8 @@ export default function ListingsFilter({
   /** The regions to offer, in order (north to south), with what to call them. */
   regionOptions: FilterOption[];
   typeOptions: FilterOption[];
+  /** The guide for a region, by region, linked while that region is chosen. */
+  guides?: Record<string, RegionGuideLink>;
   children: ReactNode[];
 }) {
   const search = useSyncExternalStore(subscribe, readSearch, serverSearch);
@@ -69,6 +75,8 @@ export default function ListingsFilter({
   // Only values on offer count: an old or mistyped link shows everything.
   const region = regionOptions.some((o) => o.value === params.get("region")) ? params.get("region")! : "";
   const type = typeOptions.some((o) => o.value === params.get("type")) ? params.get("type")! : "";
+
+  const guide = region ? guides[region] : undefined;
 
   const shown = children.map((_, i) => (!region || regions[i] === region) && (!type || types[i] === type));
   const count = shown.filter(Boolean).length;
@@ -110,9 +118,17 @@ export default function ListingsFilter({
           ))}
         </div>
       </div>
-      <p role="status" className="text-[10px] font-bold uppercase tracking-[2px] text-black/60 mb-12">
+      <p role="status" className={`text-[10px] font-bold uppercase tracking-[2px] text-black/60 ${guide ? "mb-4" : "mb-12"}`}>
         {count === 1 ? "1 stay" : `${count} stays`}
       </p>
+      {guide && (
+        <p className="text-base font-medium text-black/70 mb-12">
+          New to {guide.place}?{" "}
+          <Link href={guide.href} className="text-black font-bold border-b border-black hover:opacity-50 transition-opacity">
+            Read our guide to where to stay.
+          </Link>
+        </p>
+      )}
 
       {/*
         The cards carry h3 headings, which follow the page h1 with nothing in

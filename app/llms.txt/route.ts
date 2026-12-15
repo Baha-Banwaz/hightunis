@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { SITE_CONFIG, SITE_URL } from "@/lib/site-config";
 import { logQueryError } from "@/lib/query-log";
 import { collectionItems } from "@/lib/hotels/queries";
+import { listGuides } from "@/lib/guides/queries";
 
 // llms.txt, served as a route rather than a static file so the property and
 // journal lists stay in step with the database, exactly like sitemap.ts.
@@ -26,6 +27,8 @@ export async function GET() {
     .order("published_at", { ascending: false, nullsFirst: false });
   logQueryError("blog_posts", postError);
 
+  const guides = await listGuides();
+
   const lines: string[] = [
     `# ${SITE_CONFIG.name}`,
     "",
@@ -39,9 +42,15 @@ export async function GET() {
     `- [The Collection](${SITE_URL}/listings): every hotel, dar, villa and estate, filterable by region and kind of stay.`,
     `- [Agency](${SITE_URL}/services): digital curation, influencer placement and brand identity.`,
     `- [Journal](${SITE_URL}/blog): guides and notes on Tunisia's luxury scene.`,
+    `- [Guides](${SITE_URL}/guides): where to stay, area by area.`,
     `- [About](${SITE_URL}/about): why the company exists, and who is behind it.`,
     `- [Inquire](${SITE_URL}/contact): concierge, partnership and press contacts.`,
   ];
+
+  if (guides.length) {
+    lines.push("", "## Guides");
+    for (const g of guides) lines.push(`- [${g.heading}](${SITE_URL}/guides/${g.slug}): ${g.meta_description}`);
+  }
 
   if (hotels.length) {
     lines.push("", "## Stays");

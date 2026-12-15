@@ -7,3 +7,6 @@ export const STAY_PAGES = "/(site)/listings/[id]";
 
 /** Every blog post (/blog/<slug>). */
 export const BLOG_POST_PAGES = "/(site)/blog/[slug]";
+
+/** Every region guide (/guides/<slug>). */
+export const GUIDE_PAGES = "/(site)/guides/[slug]";

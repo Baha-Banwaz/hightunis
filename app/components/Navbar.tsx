@@ -18,6 +18,7 @@ const NAV_LINKS = [
   { name: "Estates", href: "/listings" },
   { name: "Agency", href: "/services" },
   { name: "Journal", href: "/blog" },
+  { name: "Guides", href: "/guides" },
   { name: "About", href: "/about" },
   { name: "Concierge", href: "/contact" },
 ];

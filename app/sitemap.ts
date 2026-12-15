@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { SITE_URL } from "@/lib/site-config";
 import { logQueryError } from "@/lib/query-log";
 import { hotelSlugs } from "@/lib/hotels/queries";
+import { listGuides } from "@/lib/guides/queries";
 
 export const revalidate = 3600;
 
@@ -11,7 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // robots: noindex while they are drafts, and listing a noindex page in a
   // sitemap tells search engines two contradictory things. Add them here once
   // the noindex comes off.
-  ["", "/listings", "/services", "/blog", "/about", "/contact"].map(
+  ["", "/listings", "/services", "/blog", "/guides", "/about", "/contact"].map(
     (path) => ({
       url: `${SITE_URL}${path}`,
       changeFrequency: "weekly",
@@ -53,5 +54,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticRoutes, ...hotelRoutes, ...listingRoutes, ...blogRoutes];
+  const guideRoutes: MetadataRoute.Sitemap = (await listGuides()).map(({ slug, updated_at }) => ({
+    url: `${SITE_URL}/guides/${slug}`,
+    lastModified: updated_at,
+    changeFrequency: "monthly",
+    priority: 0.7,
+  }));
+
+  return [...staticRoutes, ...guideRoutes, ...hotelRoutes, ...listingRoutes, ...blogRoutes];
 }

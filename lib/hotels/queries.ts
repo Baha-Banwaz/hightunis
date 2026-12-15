@@ -210,6 +210,37 @@ export async function collectionItems(): Promise<CollectionItem[]> {
   ];
 }
 
+/** A small card for a stay a guide recommends: its page, photos, name, place and score. */
+export type StayCardItem = {
+  slug: string;
+  name: string;
+  place: string;
+  images: string[];
+  rating: string | null;
+};
+
+/**
+ * The shown stays among these slugs, for the cards under a guide's lists.
+ * A slug that is hidden or gone is simply missing (its link stays in the text).
+ */
+export const stayCardsBySlug = cache(async (slugs: readonly string[]): Promise<Map<string, StayCardItem>> => {
+  if (!slugs.length) return new Map();
+  const { data, error } = await supabase.from("hotels").select(CARD_COLUMNS).in("slug", [...slugs]);
+  logQueryError("hotels", error);
+  return new Map(
+    ((data ?? []) as unknown as HotelRow[]).map((h) => [
+      h.slug,
+      {
+        slug: h.slug,
+        name: h.name,
+        place: stayPlace(h),
+        images: (h.photos ?? []).slice(0, 3),
+        rating: ratingLine(h.rating, h.review_count),
+      },
+    ]),
+  );
+});
+
 /**
  * The homepage's cards: the hotels and estates the admin featured, hotels
  * first. Until anything is featured, the best-rated hotels, so the section

@@ -463,3 +463,45 @@ export const adminHotelPatchSchema = z.union([
   adminGuideSchema,
   z.object({ order: z.array(z.uuid()).min(1).max(100) }).strict(),
 ]);
+
+// ---------------------------------------------------------------------------
+// Admin: the Guides page (/guides; supabase-phase14-guides.sql has the same limits)
+// ---------------------------------------------------------------------------
+
+export const REGION_GUIDE_TITLE_MAX = 200;
+export const REGION_GUIDE_META_MAX = 320;
+export const REGION_GUIDE_BODY_MAX = 60000;
+
+/** Multi-line text, Windows line ends made plain, required. */
+const longText = (max: number, label: string) =>
+  z
+    .string()
+    .transform((v) => clean(v.replace(/\r\n?/g, "\n")))
+    .pipe(z.string().min(1, `${label} is required`).max(max, `${label} is too long`));
+
+/**
+ * One guide as the admin saves it, found by its slug (which is its address
+ * and is not changed here). Every field is sent: an empty one is an error,
+ * not a deletion. FAQs: empty pairs dropped, half-filled ones refused.
+ */
+export const adminRegionGuideSchema = z
+  .object({
+    slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(100),
+    title: requiredText(REGION_GUIDE_TITLE_MAX, "Page title"),
+    heading: requiredText(REGION_GUIDE_TITLE_MAX, "Heading"),
+    meta_description: requiredText(REGION_GUIDE_META_MAX, "Meta description"),
+    body: longText(REGION_GUIDE_BODY_MAX, "The guide's text"),
+    faqs: z
+      .array(
+        z
+          .object({
+            q: z.string().transform(clean).pipe(z.string().max(GUIDE_QUESTION_MAX, "A question is too long")),
+            a: z.string().transform(clean).pipe(z.string().max(GUIDE_ANSWER_MAX, "An answer is too long")),
+          })
+          .strict(),
+      )
+      .max(GUIDE_LIST_MAX)
+      .transform((faqs) => faqs.filter((f) => f.q || f.a))
+      .refine((faqs) => faqs.every((f) => f.q && f.a), "Every question needs an answer, and every answer a question."),
+  })
+  .strict();
