@@ -4,17 +4,15 @@ import { useRef } from "react";
 import Image from "next/image";
 import { motion, transform, useScroll, useTransform } from "framer-motion";
 import PartnerLogos from "@/app/components/PartnerLogos";
-import HeroPlannerBar, { TURN_END, TURN_START } from "./HeroPlannerBar";
+import HeroPlannerBar, { TURN_EASE, TURN_END, TURN_START } from "./HeroPlannerBar";
 import { BAR_BOX, HERO_IMAGE, HERO_STACK, WORDMARK } from "@/app/components/heroLayout";
 
 // Function form, for the reason given in HeroPlannerBar: a range-mapped
 // value from useScroll can be handed to a native ScrollTimeline that does
 // not follow this hero's progress.
-const toWordmarkColor = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"]);
-// The white veil's opacity. Function form above all here: framer-motion
-// would hand a range-mapped opacity to that native ScrollTimeline, and the
-// veil came in late and faint.
-const toVeilOpacity = transform([TURN_START, TURN_END], [0, 1]);
+const toWordmarkColor = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 1)", "rgba(0, 0, 0, 1)"], { ease: TURN_EASE });
+// The white veil, on the same eased turn as the letters and the bar.
+const toVeil = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 0)", "rgba(255, 255, 255, 1)"], { ease: TURN_EASE });
 
 export default function HomeHero() {
   const containerRef = useRef(null);
@@ -23,10 +21,7 @@ export default function HomeHero() {
     offset: ["start start", "end start"],
   });
 
-  // The white veil fades in by opacity, which the compositor applies without
-  // a repaint; animating a background colour repainted the whole screen on
-  // every scroll frame through the hero.
-  const veilOpacity = useTransform(scrollYProgress, toVeilOpacity);
+  const bgWhiteValue = useTransform(scrollYProgress, toVeil);
   const wordmarkColor = useTransform(scrollYProgress, toWordmarkColor);
   const subTextOpacity = useTransform(scrollYProgress, [0, 0.1], [1, 0]);
   const scaleImage = useTransform(scrollYProgress, [0, 1], [1, 1.15]);
@@ -60,10 +55,10 @@ export default function HomeHero() {
               photo and turns black, so as the page whitens the letters are
               left as cut-outs with the photo showing through. Under the
               bar there is a window too; the bar itself is layer 3. */}
-          <div className="absolute inset-0 z-10 w-full mix-blend-screen pointer-events-none">
-            {/* The veil, under the letters (HERO_STACK is positioned and
-                comes after it). */}
-            <motion.div aria-hidden="true" style={{ opacity: veilOpacity }} className="absolute inset-0 bg-white will-change-[opacity]" />
+          <motion.div
+            style={{ backgroundColor: bgWhiteValue }}
+            className="absolute inset-0 z-10 w-full mix-blend-screen pointer-events-none"
+          >
             <div className={HERO_STACK}>
               <motion.h1 translate="no" className={WORDMARK} style={{ color: wordmarkColor }}>
                 {/* Read as one word; the letters are separate only so they
@@ -95,7 +90,7 @@ export default function HomeHero() {
                 Scroll to discover
               </div>
             </motion.div>
-          </div>
+          </motion.div>
 
           {/* Layer 3: the AI planner's bar, in the room left under the
               wordmark. Its own layer: inside the screen-blended one it would
@@ -106,7 +101,7 @@ export default function HomeHero() {
       </div>
 
       {/* The hero is 180vh, so its frame stays pinned for 80vh of scroll.
-          The photo finishes fading to white at 0.25 x 180vh = 45vh, and the
+          The photo finishes fading to white at 0.3 x 180vh = 54vh, and the
           AI planner bar then holds on a clean white screen for the rest of
           the pinned stretch before the partner logos come up. */}
       <PartnerLogos />
