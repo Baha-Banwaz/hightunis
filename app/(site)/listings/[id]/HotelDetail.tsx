@@ -7,6 +7,7 @@ import { descriptionBlocks, facilityHighlights } from "@/lib/hotels/content";
 import { photoAlts } from "@/lib/hotels/seo";
 import { guideBlocks, guideFaqJsonLd, guideSpans, stayGuide, type GuideSpan } from "@/lib/hotels/stay-guides";
 import { RATING_LABEL, ratingLine, stayBadge, stayPlace, type HotelPageRow } from "@/lib/hotels/queries";
+import { GUIDE_PLACES, guideForStay } from "@/lib/guides/region-guides";
 import PropertyGallery from "./PropertyGallery";
 import HotelBooking from "./HotelBooking";
 
@@ -67,6 +68,8 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
   const highlights = facilityHighlights(facilities, 9);
   const rating = ratingLine(hotel.rating, hotel.review_count);
   const place = stayPlace(hotel);
+  // The area guide for stays in Tunis (medina to Gammarth) and on Djerba.
+  const areaGuide = guideForStay(hotel.city, hotel.governorate);
   const noun = hotel.kind === "hotel" ? "hotel" : hotel.kind === "dar" ? "house" : "residence";
   // From Nuitee, as in the page's JSON-LD; shown only when known.
   const times = [
@@ -91,6 +94,14 @@ export default function HotelDetail({ hotel }: { hotel: HotelPageRow }) {
             <h1 className="text-5xl md:text-8xl font-black uppercase tracking-tighter leading-[0.95] break-words">
               {hotel.name}
             </h1>
+            {areaGuide && (
+              <p className="mt-6 text-base font-medium text-black/70">
+                New to {GUIDE_PLACES[areaGuide]}?{" "}
+                <Link href={`/guides/${areaGuide}`} className="text-black font-bold border-b border-black hover:opacity-50 transition-opacity">
+                  Read our guide to where to stay.
+                </Link>
+              </p>
+            )}
           </div>
           <div className="flex flex-col items-start md:items-end gap-2 shrink-0">
             <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[3px]">

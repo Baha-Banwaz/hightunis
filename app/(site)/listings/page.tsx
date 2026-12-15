@@ -7,7 +7,13 @@ import { KIND_LABELS, collectionItems, ratingLine } from "@/lib/hotels/queries";
 import { GOVERNORATES } from "@/lib/hotels/governorates";
 import { regionLabel } from "@/lib/hotels/destination-names";
 import type { StayKind } from "@/lib/hotels/content";
-import ListingsFilter from "./ListingsFilter";
+import { GUIDE_PLACES, GUIDE_REGIONS, REGION_GUIDE_SLUGS } from "@/lib/guides/region-guides";
+import ListingsFilter, { type RegionGuideLink } from "./ListingsFilter";
+
+/** Each guide, under the region it is about: linked while that region is chosen. */
+const REGION_GUIDES: Record<string, RegionGuideLink> = Object.fromEntries(
+  REGION_GUIDE_SLUGS.map((slug) => [GUIDE_REGIONS[slug], { href: `/guides/${slug}`, place: GUIDE_PLACES[slug] }]),
+);
 
 export const revalidate = 3600;
 
@@ -55,6 +61,7 @@ export default async function ListingsPage() {
             types={items.map((item) => item.type)}
             regionOptions={regionOptions}
             typeOptions={typeOptions}
+            guides={REGION_GUIDES}
           >
             {items.map((item, i) => (
               <ListingCard
