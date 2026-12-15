@@ -1,16 +1,19 @@
-// The sync as the cron and the admin run it: the approved stay guides, our
-// destinations, the real store, then every page that shows hotels is rebuilt.
+// The sync as the cron and the admin run it: the approved stay guides and
+// region guides, our destinations, the real store, then every page that
+// shows hotels is rebuilt.
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { notifyIndexNow, pageUrlsFor } from "../indexnow.ts";
 import { STAY_PAGES } from "../page-paths.ts";
 import { loadDestinations } from "../planner/data.ts";
+import { seedAndPublishGuides } from "../guides/publish.ts";
+import type { RegionGuideSeedResult } from "../guides/seed.ts";
 import { seedStayGuides, type GuideSeedResult } from "./stay-guides-seed.ts";
 import { supabaseHotelStore } from "./store.ts";
 import { syncHotels, type SyncResult } from "./sync.ts";
 
-export async function runHotelSync(): Promise<SyncResult & { guides: GuideSeedResult }> {
+export async function runHotelSync(): Promise<SyncResult & { guides: GuideSeedResult; regionGuides: RegionGuideSeedResult }> {
   const apiKey = process.env.LITEAPI_KEY;
   if (!apiKey) throw new Error("LITEAPI_KEY is not set.");
   // The approved write-ups first: a few rows, and independent of Nuitee.
@@ -18,6 +21,8 @@ export async function runHotelSync(): Promise<SyncResult & { guides: GuideSeedRe
   const guides = await seedStayGuides().catch(
     (err): GuideSeedResult => ({ filled: [], shown: [], missing: [], skipped: err instanceof Error ? err.message : String(err) }),
   );
+  // The approved region guides (/guides), where their rows are missing.
+  const regionGuides = await seedAndPublishGuides();
   let result: SyncResult | undefined;
   try {
     result = await syncHotels(await loadDestinations(), supabaseHotelStore, { apiKey });
@@ -34,5 +39,5 @@ export async function runHotelSync(): Promise<SyncResult & { guides: GuideSeedRe
     const urls = pageUrlsFor("hotels", slugs.map((slug) => ({ slug })));
     if (urls.length) after(() => notifyIndexNow(urls));
   }
-  return { ...result, guides };
+  return { ...result, guides, regionGuides };
 }
