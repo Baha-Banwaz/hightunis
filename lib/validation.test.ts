@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_SCHEMAS, adminHotelPatchSchema, parseAdminPayload } from "./validation.ts";
+import { ADMIN_SCHEMAS, adminHotelPatchSchema, adminRegionGuideSchema, parseAdminPayload } from "./validation.ts";
 
 // Run with: npm test   (node:test is built in - no test dependency)
 //
@@ -260,4 +260,29 @@ test("a stay's guide: trimmed, empty items dropped, empty means none, FAQs in fu
   const missing: Partial<typeof base> = { ...base };
   delete missing.guide_faqs;
   assert.ok(!adminHotelPatchSchema.safeParse(missing).success, "all four fields are sent together");
+});
+
+test("admin guide edit: every field required, slug kept to an address, FAQs in pairs", () => {
+  const ok = {
+    slug: "where-to-stay-in-tunis",
+    title: "  Where to stay in Tunis | HighTunis ",
+    heading: "Where to stay in Tunis",
+    meta_description: "Medina, Sidi Bou Said, La Marsa or Gammarth.",
+    body: "## The short answer\r\n\r\nText.",
+    faqs: [{ q: "Is it safe?", a: "Yes." }, { q: "", a: "" }],
+  };
+  const r = adminRegionGuideSchema.safeParse(ok);
+  assert.ok(r.success);
+  assert.equal(r.data.title, "Where to stay in Tunis | HighTunis");
+  assert.equal(r.data.body, "## The short answer\n\nText.");
+  assert.deepEqual(r.data.faqs, [{ q: "Is it safe?", a: "Yes." }], "empty pairs dropped");
+  assert.ok(!adminRegionGuideSchema.safeParse({ ...ok, title: "  " }).success, "no empty title");
+  assert.ok(!adminRegionGuideSchema.safeParse({ ...ok, body: "" }).success, "no empty body");
+  assert.ok(!adminRegionGuideSchema.safeParse({ ...ok, meta_description: "x".repeat(321) }).success);
+  assert.ok(!adminRegionGuideSchema.safeParse({ ...ok, slug: "../admin" }).success);
+  assert.ok(!adminRegionGuideSchema.safeParse({ ...ok, faqs: [{ q: "Only a question", a: "" }] }).success);
+  assert.ok(!adminRegionGuideSchema.safeParse({ ...ok, published_at: "2020-01-01" }).success, "no other columns");
+  const { faqs: _faqs, ...noFaqs } = ok;
+  void _faqs;
+  assert.ok(!adminRegionGuideSchema.safeParse(noFaqs).success, "faqs must be sent");
 });
