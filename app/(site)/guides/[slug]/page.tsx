@@ -111,7 +111,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
         <div className="max-w-4xl mx-auto">
           {contents.length > 2 && (
             <nav aria-label="On this page" className="mb-16 border-l-4 border-black pl-8">
-              <h2 className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-4">On this page</h2>
+              <p className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-4">On this page</p>
               <ol className="flex flex-col gap-2 text-base md:text-lg font-bold">
                 {contents.map((h) => (
                   <li key={h.id}>

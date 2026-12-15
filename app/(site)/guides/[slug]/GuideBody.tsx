@@ -54,7 +54,7 @@ function Table({ head, rows, label }: { head: GuideSpan[][]; rows: GuideSpan[][]
             <tr key={r} className="border-b border-black/15">
               {row.map((cell, c) =>
                 c === 0 ? (
-                  <th key={c} scope="row" className="py-4 pr-6 align-top text-base font-black uppercase tracking-tight text-black">
+                  <th key={c} scope="row" className="w-36 md:w-44 py-4 pr-6 align-top text-base font-black uppercase tracking-tight text-black">
                     <Spans spans={cell} />
                   </th>
                 ) : (
