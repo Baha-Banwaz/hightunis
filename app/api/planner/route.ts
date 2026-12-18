@@ -16,10 +16,12 @@ import {
   touchSession,
 } from "@/lib/planner/session";
 import type { PlannerEvent } from "@/lib/planner/types";
+import { PLANNER_ERRORS, type PlannerErrorCode } from "@/lib/i18n/text/planner";
 
-// The AI trip planner. POST { sessionId?, message } and read back NDJSON,
-// one PlannerEvent per line. The conversation itself lives in Supabase; the
-// browser only holds the session id.
+// The AI trip planner. POST { sessionId?, message, locale? } and read back
+// NDJSON, one PlannerEvent per line. The conversation itself lives in
+// Supabase; the browser only holds the session id. Every error carries a
+// code, and the browser shows its own words for it in the page's language.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -43,13 +45,15 @@ const bodySchema = z.object({
       transfers: z.array(z.string().max(200)).max(20).default([]),
     })
     .optional(),
+  /** The site the guest is on: French replies and French experience titles on "fr". */
+  locale: z.enum(["en", "fr"]).default("en"),
 });
 
-const tooMany = (retryAfterSeconds: number) =>
-  NextResponse.json(
-    { error: "You've planned a lot this hour. Please try again a little later, or write to us directly." },
-    { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
-  );
+/** An error before the stream starts, in English with its code (the language may not be known yet). */
+const failure = (code: PlannerErrorCode, status: number, headers?: HeadersInit) =>
+  NextResponse.json({ error: PLANNER_ERRORS.en[code], code }, { status, headers });
+
+const tooMany = (retryAfterSeconds: number) => failure("rate_limited", 429, { "Retry-After": String(retryAfterSeconds) });
 
 /**
  * For a model called through Vercel AI Gateway: AI_GATEWAY_API_KEY if set,
@@ -84,7 +88,7 @@ export async function POST(req: Request) {
         (backup ? `, and the backup ${backup.id} needs ${credentialName(backup)}` : "") +
         "; neither is set",
     );
-    return NextResponse.json({ error: "The planner is not available right now." }, { status: 503 });
+    return failure("unavailable", 503);
   }
 
   const ip = clientIp(req);
@@ -94,18 +98,21 @@ export async function POST(req: Request) {
   if (!fast.ok) return tooMany(fast.retryAfterSeconds);
 
   const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  if (raw.length > MAX_BODY_BYTES) return failure("too_large", 413);
   let body: unknown;
   try {
     body = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    return failure("invalid", 400);
   }
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+    const issue = parsed.error.issues[0];
+    const code: PlannerErrorCode =
+      issue?.path[0] === "message" && issue.code === "too_small" ? "empty" : issue?.path[0] === "message" && issue.code === "too_big" ? "too_long" : "invalid";
+    return NextResponse.json({ error: issue?.message ?? PLANNER_ERRORS.en.invalid, code }, { status: 400 });
   }
-  const { message, removed } = parsed.data;
+  const { message, removed, locale } = parsed.data;
 
   const ipHash = hashIp(ip);
   let sessionId = parsed.data.sessionId;
@@ -124,15 +131,12 @@ export async function POST(req: Request) {
     destinations = await loadDestinations();
   } catch (err) {
     console.error("[planner] storage unavailable:", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "The planner is not available right now." }, { status: 503 });
+    return failure("unavailable", 503);
   }
 
   const guestTurns = history.filter((m) => m.role === "user" && isGuestTurn(m.content)).length;
   if (guestTurns >= TURNS_PER_SESSION || history.length >= MAX_STORED_MESSAGES - 20) {
-    return NextResponse.json(
-      { error: "This conversation is getting long. Start a new plan, or request this one and we'll take it from here.", code: "session_full" },
-      { status: 409 },
-    );
+    return failure("session_full", 409);
   }
 
   const id = sessionId;
@@ -153,6 +157,7 @@ export async function POST(req: Request) {
           history,
           guestMessage: message,
           removed,
+          locale,
           destinations,
           send,
           signal: req.signal,
@@ -175,13 +180,8 @@ export async function POST(req: Request) {
           err instanceof Anthropic.RateLimitError ||
           (err instanceof Anthropic.APIError && err.status === 529) ||
           (err instanceof GeminiError && (err.status === 429 || err.status === 503));
-        send({
-          type: "error",
-          message: busy
-            ? "Our concierge is very busy at the moment. Please try again in a minute."
-            : "Something went wrong on our side. Please try again.",
-          retryable: true,
-        });
+        const code: PlannerErrorCode = busy ? "busy" : "failed";
+        send({ type: "error", code, message: PLANNER_ERRORS[locale][code], retryable: true });
       } finally {
         send({ type: "done" });
         controller.close();

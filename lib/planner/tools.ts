@@ -16,6 +16,7 @@ import { loadDestinations, quoteTransferBetween, searchPartnerStays } from "./da
 import { planDraftSchema, repricePlan, SUBMIT_PLAN_INPUT_SCHEMA, type PlanDraft } from "./plan.ts";
 import { TtlCache } from "./ttl-cache.ts";
 import { hotelDetails } from "../hotels/liteapi-content.ts";
+import type { Locale } from "../i18n/locales.ts";
 
 type Tool = Anthropic.Beta.BetaTool;
 
@@ -143,6 +144,8 @@ const inputs = {
 export type ToolContext = {
   ledger: Ledger;
   today: string;
+  /** The guest's site: "fr" asks Viator for French titles. Defaults to "en". */
+  locale?: Locale;
   env: {
     LITEAPI_KEY?: string;
     LITEAPI_WHITELABEL_URL?: string;
@@ -205,7 +208,7 @@ export function toolLabel(name: string, input: unknown, destinations: Destinatio
  * so a slow supplier never holds the plan back.
  */
 async function priceExperiencesForParty(draft: PlanDraft, ctx: ToolContext): Promise<Map<string, PartyPrice>> {
-  const provider = experienceProviderFromEnv(ctx.env);
+  const provider = experienceProviderFromEnv(ctx.env, ctx.locale);
   const prices = new Map<string, PartyPrice>();
   if (!provider.priceFor) return prices;
   const party = { adults: draft.adults, childrenAges: draft.children_ages };
@@ -332,7 +335,7 @@ export async function executeTool(name: string, rawInput: unknown, ctx: ToolCont
         const dateError = checkExperienceDates(from, to, ctx.today);
         if (dateError) return failure(label, dateError);
         const dates = from ? { from, to: to ?? from } : undefined;
-        const { items, note } = await experienceProviderFromEnv(ctx.env).search(dest, parsed.data.interests, dates);
+        const { items, note } = await experienceProviderFromEnv(ctx.env, ctx.locale).search(dest, parsed.data.interests, dates);
         remember(ctx.ledger, items);
         return {
           content: payload({ source: "experiences", results: items, note: note ?? (items.length ? "fromPriceEur is a starting price per person, usually for two. submit_plan prices each chosen experience for the real party on its day, so quote experience prices from the plan, not from here." : undefined) }),

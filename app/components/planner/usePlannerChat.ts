@@ -2,6 +2,8 @@
 
 import { useCallback, useRef, useState } from "react";
 import type { Plan, PlannerEvent } from "@/lib/planner/types";
+import type { Locale } from "@/lib/i18n/locales";
+import { plannerErrorText, type PlannerErrorCode } from "@/lib/i18n/text/planner";
 
 export type ToolStatus = { label: string; status: "running" | "done" | "failed" };
 
@@ -22,9 +24,10 @@ export type ChatMessage =
 
 /**
  * The planner conversation in the browser. Holds only what is on screen and
- * the session id; the conversation the model sees lives on the server.
+ * the session id; the conversation the model sees lives on the server. The
+ * page's language goes with every message, and errors are shown in it.
  */
-export function usePlannerChat() {
+export function usePlannerChat(locale: Locale = "en") {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +61,9 @@ export function usePlannerChat() {
 
       const controller = new AbortController();
       abortRef.current = controller;
-      const fail = (msg: string, retryable = true) => updateLast(() => ({ error: { message: msg, retryable }, done: true }));
+      const words = (code: unknown, fallback?: string) => plannerErrorText(locale, code, fallback);
+      const fail = (code: PlannerErrorCode, retryable = true) =>
+        updateLast(() => ({ error: { message: words(code), retryable }, done: true }));
 
       try {
         const res = await fetch("/api/planner", {
@@ -66,6 +71,7 @@ export function usePlannerChat() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             message,
+            locale,
             ...(sessionRef.current ? { sessionId: sessionRef.current } : {}),
             ...(removed && (removed.experiences.length || removed.transfers.length) ? { removed } : {}),
           }),
@@ -78,7 +84,8 @@ export function usePlannerChat() {
             sessionRef.current = null;
             setSessionId(null);
           }
-          fail(data?.error ?? "Something went wrong. Please try again.", res.status !== 400);
+          const message = words(data?.code, typeof data?.error === "string" ? data.error : undefined);
+          updateLast(() => ({ error: { message, retryable: res.status !== 400 }, done: true }));
           return true;
         }
 
@@ -112,7 +119,7 @@ export function usePlannerChat() {
               updateLast(() => ({ plan: event.plan }));
               break;
             case "error":
-              updateLast(() => ({ error: { message: event.message, retryable: event.retryable } }));
+              updateLast(() => ({ error: { message: words(event.code, event.message), retryable: event.retryable } }));
               break;
             case "done":
               finished = true;
@@ -137,10 +144,10 @@ export function usePlannerChat() {
             }
           }
         }
-        if (!finished) fail("The connection was interrupted. Please try again.");
+        if (!finished) fail("interrupted");
       } catch (err) {
         if (controller.signal.aborted) updateLast(() => ({ done: true }));
-        else fail(err instanceof TypeError ? "You seem to be offline. Please check your connection." : "Something went wrong. Please try again.");
+        else fail(err instanceof TypeError ? "offline" : "generic");
       } finally {
         abortRef.current = null;
         busyRef.current = false;
@@ -148,7 +155,7 @@ export function usePlannerChat() {
       }
       return true;
     },
-    [updateLast],
+    [updateLast, locale],
   );
 
   /**

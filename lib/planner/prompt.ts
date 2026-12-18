@@ -1,5 +1,6 @@
 import type { Destination } from "./types.ts";
 import type { Ledger } from "./ledger.ts";
+import type { Locale } from "../i18n/locales.ts";
 
 // Kept byte-stable between requests: it sits in the cached prefix (tools,
 // then system). Anything that changes per request, like today's date, goes
@@ -59,8 +60,16 @@ export function removedItemsNote(removed: RemovedItems | undefined, ledger: Ledg
   return `[Context from HighTunis, not from the guest: on the plan, the guest removed ${names.join("; ")}.]`;
 }
 
-/** Prepended to each guest message: the date, which the model cannot know. */
-export function turnContext(now = new Date()): string {
+/**
+ * Prepended to each guest message: the date, which the model cannot know, and
+ * on the French site the language to answer in. Here rather than in
+ * CONCIERGE_PROMPT, which stays the same for every guest so it stays cached.
+ */
+export function turnContext(now = new Date(), locale: Locale = "en"): string {
   const today = now.toLocaleDateString("en-CA", { timeZone: "Africa/Tunis" });
-  return `[Context from HighTunis, not from the guest: today is ${today} in Tunisia.]`;
+  const language =
+    locale === "fr"
+      ? " The guest is on the French version of the site: write your replies and the plan (intro, day titles, activities, notes) in French, unless the guest writes in another language."
+      : "";
+  return `[Context from HighTunis, not from the guest: today is ${today} in Tunisia.${language}]`;
 }

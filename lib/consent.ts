@@ -21,15 +21,21 @@ export const CONTACT_CONSENT_TEXT =
 export const CONTACT_CONSENT_TEXT_FR =
   "J'accepte que HighTunis utilise les coordonnées que j'ai fournies pour me contacter au sujet de cette demande, et j'ai lu la Politique de confidentialité (en anglais).";
 
-/** Stored verbatim on the enquiry, with the version so wording changes stay traceable. */
-export function consentRecord(): {
+/**
+ * Stored verbatim on the enquiry, with the version so wording changes stay
+ * traceable: the words the person saw, so French on the French site.
+ */
+export function consentRecord(locale: "en" | "fr" = "en"): {
   consent_given: true;
   consent_text: string;
   consented_at: string;
 } {
   return {
     consent_given: true,
-    consent_text: `v${CONTACT_CONSENT_VERSION}: ${CONTACT_CONSENT_TEXT}`,
+    consent_text:
+      locale === "fr"
+        ? `v${CONTACT_CONSENT_VERSION} fr: ${CONTACT_CONSENT_TEXT_FR}`
+        : `v${CONTACT_CONSENT_VERSION}: ${CONTACT_CONSENT_TEXT}`,
     consented_at: new Date().toISOString(),
   };
 }

@@ -145,6 +145,8 @@ export const planEnquirySchema = z.object({
     error: "Please confirm you are happy for us to contact you about this enquiry",
   }),
   company: honeypot,
+  /** The site the request came from: stored, and the consent is recorded in its words. */
+  locale: z.enum(["en", "fr"]).default("en"),
 });
 
 export type PlanEnquiry = z.infer<typeof planEnquirySchema>;
