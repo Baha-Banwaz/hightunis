@@ -11,6 +11,8 @@
 import { slugify } from "../hotels/content.ts";
 import { knownDestination } from "../hotels/destination-names.ts";
 import { guideFaqs, guideSpans, type GuideFaq, type GuideSpan } from "../hotels/stay-guides.ts";
+import { guideSlugFr, type Locale } from "../i18n/locales.ts";
+import { GUIDES_TEXT } from "../i18n/text/guides.ts";
 
 export type { GuideFaq, GuideSpan };
 
@@ -169,12 +171,15 @@ export function guideBodyBlocks(markdown: string): GuideBodyBlock[] {
 
 export type StayLink = { slug: string; name: string };
 
-/** The stay pages these spans link to (/listings/<slug>), in order, each once. */
+/**
+ * The stay pages these spans link to (/listings/<slug>, or /fr/listings/<slug>
+ * in a French body), in order, each once.
+ */
 export function stayLinksIn(spanLists: GuideSpan[][]): StayLink[] {
   const out: StayLink[] = [];
   for (const list of spanLists) {
     for (const s of list) {
-      const m = s.href && /^\/listings\/([a-z0-9-]+)\/?$/.exec(s.href);
+      const m = s.href && /^(?:\/fr)?\/listings\/([a-z0-9-]+)\/?$/.exec(s.href);
       if (m && !out.some((l) => l.slug === m[1])) out.push({ slug: m[1]!, name: s.text });
     }
   }
@@ -194,7 +199,8 @@ export function guideStayLinks(markdown: string): StayLink[] {
 // Structured data
 // ---------------------------------------------------------------------------
 
-export const guideUrl = (siteUrl: string, slug: string) => `${siteUrl}/guides/${slug}`;
+export const guideUrl = (siteUrl: string, slug: string, locale: Locale = "en") =>
+  locale === "fr" ? `${siteUrl}/fr/guides/${guideSlugFr(slug)}` : `${siteUrl}/guides/${slug}`;
 
 /**
  * The pages a new or edited guide changes, for IndexNow: /guides, the
@@ -205,9 +211,14 @@ export function guidePageUrls(siteUrl: string, slugs: readonly string[]): string
   return [`${siteUrl}/guides`, ...slugs.map((s) => guideUrl(siteUrl, s)), `${siteUrl}/listings`];
 }
 
-/** Article: no author (no person is named on the site); the publisher is the business. */
-export function guideArticleJsonLd(guide: RegionGuide, siteUrl: string) {
-  const url = guideUrl(siteUrl, guide.slug);
+/**
+ * Article: no author (no person is named on the site); the publisher is the
+ * business. A French guide (its text in French) adds inLanguage and the
+ * English guide it translates; a French page still showing the English text
+ * says nothing about its language.
+ */
+export function guideArticleJsonLd(guide: RegionGuide, siteUrl: string, locale: Locale = "en", inFrench = false) {
+  const url = guideUrl(siteUrl, guide.slug, locale);
   return {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -219,22 +230,25 @@ export function guideArticleJsonLd(guide: RegionGuide, siteUrl: string) {
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
     image: `${siteUrl}/og.jpg`,
     publisher: { "@id": `${siteUrl}/#business` },
+    ...(locale === "fr" && inFrench
+      ? { inLanguage: "fr", translationOfWork: { "@type": "Article", url: guideUrl(siteUrl, guide.slug), inLanguage: "en" } }
+      : {}),
   };
 }
 
-/** The stays the guide recommends, as an ItemList of their pages. */
-export function guideItemListJsonLd(guide: RegionGuide, siteUrl: string) {
+/** The stays the guide recommends, as an ItemList of their pages (in the page's language). */
+export function guideItemListJsonLd(guide: RegionGuide, siteUrl: string, locale: Locale = "en") {
   const stays = guideStayLinks(guide.body);
   if (!stays.length) return null;
   return {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    name: `Stays in this guide: ${guide.heading}`,
+    name: GUIDES_TEXT[locale].staysIn(guide.heading),
     numberOfItems: stays.length,
     itemListElement: stays.map((s, i) => ({
       "@type": "ListItem",
       position: i + 1,
-      url: `${siteUrl}/listings/${s.slug}`,
+      url: `${siteUrl}${locale === "fr" ? "/fr" : ""}/listings/${s.slug}`,
       name: s.name,
     })),
   };

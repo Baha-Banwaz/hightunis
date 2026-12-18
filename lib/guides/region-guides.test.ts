@@ -10,7 +10,9 @@ import {
   guideItemListJsonLd,
   guidePageUrls,
   guideStayLinks,
+  guideUrl,
   localHref,
+  stayLinksIn,
   parseRegionGuides,
   regionGuideFromRow,
 } from "./region-guides.ts";
@@ -180,4 +182,35 @@ test("the pages IndexNow hears about when guides are added or edited", () => {
     `${SITE}/guides/where-to-stay-in-djerba`,
     `${SITE}/listings`,
   ]);
+});
+
+test("French structured data: French addresses, inLanguage only once the text is French", () => {
+  const fr = { ...tunis!, heading: "Où loger à Tunis : le guide", meta_description: "Description en français." };
+  const article = guideArticleJsonLd(fr, SITE, "fr", true);
+  assert.equal(article.url, `${SITE}/fr/guides/ou-loger-a-tunis`);
+  assert.equal(article.mainEntityOfPage["@id"], `${SITE}/fr/guides/ou-loger-a-tunis`);
+  assert.equal(article.inLanguage, "fr");
+  assert.deepEqual(article.translationOfWork, { "@type": "Article", url: `${SITE}/guides/where-to-stay-in-tunis`, inLanguage: "en" });
+  assert.ok(!("author" in article));
+
+  // Still the English text on the French page: no claim about its language.
+  const untranslated = guideArticleJsonLd(tunis!, SITE, "fr", false);
+  assert.equal(untranslated.url, `${SITE}/fr/guides/ou-loger-a-tunis`);
+  assert.ok(!("inLanguage" in untranslated) && !("translationOfWork" in untranslated));
+
+  // English is what it always was.
+  assert.ok(!("inLanguage" in guideArticleJsonLd(tunis!, SITE)));
+  assert.equal(guideUrl(SITE, "where-to-stay-in-djerba", "fr"), `${SITE}/fr/guides/ou-loger-a-djerba`);
+
+  const list = guideItemListJsonLd(djerba!, SITE, "fr")!;
+  assert.equal(list.name, `Les séjours de ce guide : ${djerba!.heading}`);
+  assert.equal(list.itemListElement[0]!.url, `${SITE}/fr/listings/iberostar-waves-mehari-djerba`);
+  assert.equal(guideItemListJsonLd(djerba!, SITE)!.name, `Stays in this guide: ${djerba!.heading}`);
+});
+
+test("a French body's links to /fr/listings are stay links too", () => {
+  assert.deepEqual(
+    stayLinksIn([[{ text: "Dar Said", href: "/fr/listings/dar-said" }, { text: "Dar Said", href: "/listings/dar-said" }, { text: "x", href: "/fr/guides" }]]),
+    [{ slug: "dar-said", name: "Dar Said" }],
+  );
 });

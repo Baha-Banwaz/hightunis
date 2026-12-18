@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EnglishPart } from "@/app/components/EnglishPart";
 import { Check, Clock, MapPin, Star } from "lucide-react";
 import { Breadcrumbs } from "@/app/components/Breadcrumbs";
 import { JsonLd, breadcrumbSchema, staySchema, webPageSchema } from "@/lib/structured-data";
@@ -72,10 +73,6 @@ export type FrenchStay = {
 const langOf = (english: boolean) => (english ? { lang: "en" } : {});
 
 /** A part still in English, wrapped to say so; otherwise no wrapper at all. */
-function EnglishPart({ on, children }: { on: boolean; children: React.ReactNode }) {
-  return on ? <div lang="en">{children}</div> : <>{children}</>;
-}
-
 export default function HotelDetail({
   hotel,
   locale = "en",

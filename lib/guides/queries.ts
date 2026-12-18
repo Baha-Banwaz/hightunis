@@ -7,7 +7,8 @@ import { cache } from "react";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { frenchColumnsMissing, logQueryError } from "@/lib/query-log";
-import { GUIDE_FR_COLUMNS, type GuideFrench } from "@/lib/i18n/overlay";
+import { GUIDE_FR_COLUMNS, frenchGuide, type GuideFrench } from "@/lib/i18n/overlay";
+import type { Locale } from "@/lib/i18n/locales";
 import { REGION_GUIDES_MD } from "./region-guides-source";
 import { REGION_GUIDE_SLUGS, parseRegionGuides, regionGuideFromRow, type RegionGuide } from "./region-guides";
 
@@ -51,3 +52,19 @@ export const listGuidesFrench = cache(async (): Promise<Map<string, GuideFrench>
   logQueryError("guides (French)", error);
   return new Map(((data ?? []) as (GuideFrench & { slug: string })[]).map((row) => [row.slug, row]));
 });
+
+/**
+ * A guide as a page in this language shows it: in French, the French text
+ * when the guide has a French body, else the English guide (english: true).
+ */
+export const getGuideIn = cache(async (locale: Locale, slug: string): Promise<{ guide: RegionGuide; english: boolean } | null> => {
+  const guide = await getGuide(slug);
+  if (!guide || locale === "en") return guide ? { guide, english: false } : null;
+  return frenchGuide(guide, (await listGuidesFrench()).get(slug) ?? null);
+});
+
+/** Whether a guide has its French text yet, so its English page can name the French one (hreflang). */
+export async function hasFrenchGuide(slug: string): Promise<boolean> {
+  const fr = await getGuideIn("fr", slug);
+  return !!fr && !fr.english;
+}
