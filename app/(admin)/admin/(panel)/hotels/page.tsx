@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ExternalLink, Plus, RefreshCw, Star, X } from "luci
 import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
 import { placeLine } from "@/lib/hotels/place";
 import { GOVERNORATES, governorateName } from "@/lib/hotels/governorates";
+import TranslateFrench from "../../components/TranslateFrench";
 
 const placeName = (slug: string | null) => DESTINATION_SEED.find((d) => d.slug === slug)?.name ?? slug ?? "";
 const oneDecimal = (v: number | string | null) => (v === null || v === "" || Number.isNaN(Number(v)) ? "–" : Number(v).toFixed(1));
@@ -518,6 +519,8 @@ export default function AdminHotels() {
           {syncing ? "Syncing, up to a minute" : "Sync now"}
         </button>
       </div>
+
+      <TranslateFrench kinds={["hotel", "estate", "service"]} what="stays, estates and services" />
 
       {syncResult && (
         <div role="status" className="bg-white border border-black/20 p-6 mb-8 text-sm">

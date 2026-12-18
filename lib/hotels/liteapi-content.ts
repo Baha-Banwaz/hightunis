@@ -66,7 +66,13 @@ export async function listCountryStays(destinations: readonly Destination[], opt
   return parseStays(entries, destinations);
 }
 
-/** One hotel's description, photos and facilities. */
-export async function hotelDetails(liteapiId: string, opts: ContentOptions): Promise<HotelDetails> {
-  return parseDetails(await getJson(`/data/hotel?${new URLSearchParams({ hotelId: liteapiId, timeout: "10" })}`, opts));
+/**
+ * One hotel's description, photos and facilities. With a language ("fr"),
+ * Nuitee answers in it where it has the text; the translation job asks for
+ * the French description this way before using Claude.
+ */
+export async function hotelDetails(liteapiId: string, opts: ContentOptions & { language?: string }): Promise<HotelDetails> {
+  const params = new URLSearchParams({ hotelId: liteapiId, timeout: "10" });
+  if (opts.language) params.set("language", opts.language);
+  return parseDetails(await getJson(`/data/hotel?${params}`, opts));
 }

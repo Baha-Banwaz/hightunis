@@ -10,3 +10,9 @@ export const BLOG_POST_PAGES = "/(site)/blog/[slug]";
 
 /** Every region guide (/guides/<slug>). */
 export const GUIDE_PAGES = "/(site)/guides/[slug]";
+
+/** Every French stay and estate page (/fr/listings/<slug>): app/fr has no route group. */
+export const FR_STAY_PAGES = "/fr/listings/[id]";
+
+/** Every French region guide (/fr/guides/<slug>). */
+export const FR_GUIDE_PAGES = "/fr/guides/[slug]";

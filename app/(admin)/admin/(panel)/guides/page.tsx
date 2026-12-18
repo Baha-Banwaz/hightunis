@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Pencil, Plus, Trash2, X } from "lucide-react";
+import TranslateFrench from "../../components/TranslateFrench";
 
 // Admin > Guides: the pages under /guides. Each guide is saved as a whole;
 // the page and IndexNow are refreshed on every save.
@@ -112,6 +113,8 @@ export default function AdminGuides() {
           . A save updates the page and tells search engines.
         </p>
       </div>
+
+      <TranslateFrench kinds={["guide"]} what="guides" />
 
       {notice && <p className="mb-6 border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">{notice}</p>}
 

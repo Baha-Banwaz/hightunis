@@ -17,6 +17,7 @@ const PUBLIC_PATHS = new Set([
   "/admin/login",
   "/api/admin/login",
   "/api/admin/cron/finish-stays",
+  "/api/admin/cron/translate-fr",
 ]);
 
 export async function proxy(request: NextRequest) {
