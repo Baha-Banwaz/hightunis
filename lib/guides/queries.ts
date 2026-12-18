@@ -6,7 +6,8 @@
 import { cache } from "react";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
-import { logQueryError } from "@/lib/query-log";
+import { frenchColumnsMissing, logQueryError } from "@/lib/query-log";
+import { GUIDE_FR_COLUMNS, type GuideFrench } from "@/lib/i18n/overlay";
 import { REGION_GUIDES_MD } from "./region-guides-source";
 import { REGION_GUIDE_SLUGS, parseRegionGuides, regionGuideFromRow, type RegionGuide } from "./region-guides";
 
@@ -37,4 +38,16 @@ export const listGuides = cache(async (): Promise<RegionGuide[]> => {
 /** One guide by slug, or null. */
 export const getGuide = cache(async (slug: string): Promise<RegionGuide | null> => {
   return (await listGuides()).find((g) => g.slug === slug) ?? null;
+});
+
+/**
+ * The guides' French text by slug (supabase-phase15-french.sql), for /fr/guides.
+ * Empty until that SQL has run and a guide is translated: the French pages
+ * then show the English guide.
+ */
+export const listGuidesFrench = cache(async (): Promise<Map<string, GuideFrench>> => {
+  const { data, error } = await supabase.from("guides").select(GUIDE_FR_COLUMNS);
+  if (frenchColumnsMissing(error)) return new Map();
+  logQueryError("guides (French)", error);
+  return new Map(((data ?? []) as (GuideFrench & { slug: string })[]).map((row) => [row.slug, row]));
 });

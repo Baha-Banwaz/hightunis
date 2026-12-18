@@ -34,3 +34,12 @@ export function logQueryError(
     hint: error.hint ?? null,
   });
 }
+
+/**
+ * The French columns (supabase-phase15-french.sql) or the table are not there
+ * yet. Expected until that SQL runs: the French pages show the English text,
+ * and nothing is logged.
+ */
+export function frenchColumnsMissing(error: PostgrestError | null): boolean {
+  return error?.code === "42703" || error?.code === "42P01" || error?.code === "PGRST205";
+}

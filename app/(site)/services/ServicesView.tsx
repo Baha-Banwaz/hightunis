@@ -13,6 +13,18 @@ import { localeAlternates, pathIn } from "@/lib/i18n/metadata";
 import { SERVICES_TEXT } from "@/lib/i18n/text/services";
 import { SITE_TEXT } from "@/lib/i18n/text/shell";
 import { webPageSchema } from "@/lib/structured-data";
+import { frenchService } from "@/lib/i18n/overlay";
+import { frenchColumnsMissing } from "@/lib/query-log";
+
+type ServiceFrench = { id: string; title_fr: string | null; description_fr: string | null };
+
+/** Each service's French text by id; empty until supabase-phase15-french.sql has run. */
+async function servicesFrench(): Promise<Map<string, ServiceFrench>> {
+  const { data, error } = await supabase.from("services").select("id, title_fr, description_fr").eq("published", true);
+  if (frenchColumnsMissing(error)) return new Map();
+  logQueryError("services (French)", error);
+  return new Map(((data ?? []) as ServiceFrench[]).map((row) => [row.id, row]));
+}
 
 // The Agency Services page in either language: app/(site)/services/page.tsx
 // and app/fr/services/page.tsx render it. Each folder has its own share image.
@@ -64,7 +76,14 @@ export default async function ServicesView({ locale }: { locale: Locale }) {
 
   logQueryError("services", error);
 
-  const services = rawServices || [];
+  // The French site lays each service's French title and description over
+  // the English (supabase-phase15-french.sql); without them, the English shows.
+  const french = locale === "fr" ? await servicesFrench() : new Map<string, ServiceFrench>();
+  const services = (rawServices || []).map((service: any) => {
+    if (locale !== "fr") return { ...service, englishTitle: service.title, english: new Set<string>() };
+    const { service: shown, english } = frenchService(service, french.get(service.id) ?? null);
+    return { ...shown, englishTitle: service.title, english };
+  });
 
   // A photograph per service until the admin uploads one of the actual work
   // (a service's own image_url always wins). Unsplash photos (free licence),
@@ -111,7 +130,7 @@ export default async function ServicesView({ locale }: { locale: Locale }) {
              <div key={service.id} className={`flex flex-col ${idx % 2 === 1 ? 'md:flex-row-reverse' : 'md:flex-row'} items-center gap-12 md:gap-24`}>
                 <div className="w-full md:w-1/2 relative h-[50vh] md:h-[70vh] bg-stone">
                   <Image
-                    src={service.image_url || imageFor(service.title ?? "", idx)}
+                    src={service.image_url || imageFor(service.englishTitle ?? "", idx)}
                     alt={service.title}
                     fill
                     sizes="(max-width: 768px) 100vw, 50vw"
@@ -123,8 +142,16 @@ export default async function ServicesView({ locale }: { locale: Locale }) {
                 </div>
 
                 <div className="w-full md:w-1/2">
-                  <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tighter mb-8">{brandSafe(service.title)}</h2>
-                  <p className="text-2xl md:text-3xl font-medium tracking-tight leading-[1.4] mb-12">
+                  <h2
+                    lang={service.english.has("title") ? "en" : undefined}
+                    className="text-5xl md:text-7xl font-black uppercase tracking-tighter mb-8"
+                  >
+                    {brandSafe(service.title)}
+                  </h2>
+                  <p
+                    lang={service.english.has("description") ? "en" : undefined}
+                    className="text-2xl md:text-3xl font-medium tracking-tight leading-[1.4] mb-12"
+                  >
                     {brandSafe(service.description ?? "")}
                   </p>
                   {/*

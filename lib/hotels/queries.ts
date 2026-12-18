@@ -11,6 +11,8 @@ import { isGovernorate } from "@/lib/hotels/governorates";
 import { travellerPlace } from "@/lib/hotels/destination-names";
 import type { StayKind } from "@/lib/hotels/content";
 import type { Locale } from "@/lib/i18n/locales";
+import { HOTEL_FR_COLUMNS, type HotelFrench } from "@/lib/i18n/overlay";
+import { frenchColumnsMissing } from "@/lib/query-log";
 import {
   KIND_LABELS_BY_LOCALE,
   RATING_LABELS,
@@ -280,6 +282,18 @@ export const getHotel = cache(async (slug: string): Promise<HotelPageRow | null>
   }
   logQueryError("hotels", error);
   return (data as unknown as HotelPageRow | null) ?? null;
+});
+
+/**
+ * A stay's French text (supabase-phase15-french.sql), for its /fr page; null
+ * until that SQL has run, so the French page shows the English text. Read
+ * apart from getHotel so the English page's query is exactly as before.
+ */
+export const getHotelFrench = cache(async (slug: string): Promise<HotelFrench | null> => {
+  const { data, error } = await supabase.from("hotels").select(HOTEL_FR_COLUMNS).eq("slug", slug).maybeSingle();
+  if (frenchColumnsMissing(error)) return null;
+  logQueryError("hotels (French)", error);
+  return (data as HotelFrench | null) ?? null;
 });
 
 /** Slugs of every shown hotel, for static params and the sitemap. */
