@@ -10,7 +10,8 @@ import { refreshGuidePages, seedAndPublishGuides } from "@/lib/guides/publish";
 // The admin's Guides page: the guides under /guides, each edited as a whole
 // (title, heading, meta description, text and FAQs). Opening the page also
 // seeds a missing approved guide, as the sync does. Every save rebuilds the
-// guide pages and tells IndexNow.
+// guide pages, English and French, and tells IndexNow. The French text is
+// edited through /api/admin/french.
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,21 @@ const order = (slug: string) => {
   const i = (REGION_GUIDE_SLUGS as readonly string[]).indexOf(slug);
   return i < 0 ? REGION_GUIDE_SLUGS.length : i;
 };
+
+/**
+ * Each guide's French state (supabase-phase15-french.sql): its translation
+ * status, and whether it has French text. Empty before that SQL has run.
+ */
+async function frenchStatuses(): Promise<Map<string, { fr_status: string | null; french: boolean }>> {
+  const { data, error } = await supabaseAdmin.from("guides").select("slug, fr_status, body_fr");
+  if (error) return new Map();
+  return new Map(
+    ((data ?? []) as { slug: string; fr_status: string | null; body_fr: string | null }[]).map((r) => [
+      r.slug,
+      { fr_status: r.fr_status, french: !!r.body_fr?.trim() },
+    ]),
+  );
+}
 
 export async function GET() {
   if (!(await authorised())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -42,7 +58,12 @@ export async function GET() {
     .map(regionGuideFromRow)
     .filter((g): g is RegionGuide => !!g)
     .sort((a, b) => order(a.slug) - order(b.slug));
-  return NextResponse.json({ ready: true, seeded: seeded.inserted, guides });
+  const fr = await frenchStatuses();
+  return NextResponse.json({
+    ready: true,
+    seeded: seeded.inserted,
+    guides: guides.map((g) => ({ ...g, fr_status: fr.get(g.slug)?.fr_status ?? null, fr_ready: fr.size > 0 })),
+  });
 }
 
 export async function PATCH(req: Request) {
@@ -69,6 +90,7 @@ export async function PATCH(req: Request) {
   }
   const saved = regionGuideFromRow(((data ?? []) as Record<string, unknown>[])[0] ?? {});
   if (!saved) return NextResponse.json({ error: "No guide with that address." }, { status: 404 });
-  refreshGuidePages([slug]);
-  return NextResponse.json({ guide: saved });
+  const fr = await frenchStatuses();
+  refreshGuidePages([slug], fr.get(slug)?.french ? [slug] : []);
+  return NextResponse.json({ guide: { ...saved, fr_status: fr.get(slug)?.fr_status ?? null, fr_ready: fr.size > 0 } });
 }

@@ -4,9 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Pencil, Plus, Trash2, X } from "lucide-react";
 import TranslateFrench from "../../components/TranslateFrench";
+import { FrenchChip, FrenchDialog } from "../../components/FrenchEditor";
+import type { FrStatus } from "@/lib/i18n/french-editor";
 
 // Admin > Guides: the pages under /guides. Each guide is saved as a whole;
-// the page and IndexNow are refreshed on every save.
+// the page and IndexNow are refreshed on every save. Its French text
+// (/fr/guides) opens from the French column.
 
 type Faq = { q: string; a: string };
 type Guide = {
@@ -18,6 +21,8 @@ type Guide = {
   faqs: Faq[];
   published_at: string;
   updated_at: string;
+  /** The French text's state (supabase-phase15-french.sql). */
+  fr_status?: FrStatus | null;
 };
 type Form = Pick<Guide, "slug" | "title" | "heading" | "meta_description" | "body" | "faqs">;
 
@@ -43,6 +48,8 @@ export default function AdminGuides() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // The guide whose French is open.
+  const [french, setFrench] = useState<Guide | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -126,6 +133,7 @@ export default function AdminGuides() {
             <thead>
               <tr className="border-b border-black/20 text-[10px] font-bold uppercase tracking-[2px] text-black/40">
                 <th className="px-6 py-4">Guide</th>
+                <th className="px-6 py-4">French</th>
                 <th className="px-6 py-4">FAQs</th>
                 <th className="px-6 py-4">Last edit</th>
                 <th className="px-6 py-4 text-right">Actions</th>
@@ -138,6 +146,9 @@ export default function AdminGuides() {
                     <div className="text-sm font-bold text-black">{g.heading}</div>
                     <div className="text-xs text-black/50 mt-1">/guides/{g.slug}</div>
                     {saved === g.slug && <div className="text-xs font-bold text-green-700 mt-1">Saved. The page is updated.</div>}
+                  </td>
+                  <td className="px-6 py-4">
+                    {ready && <FrenchChip status={g.fr_status} label={g.heading} onClick={() => setFrench(g)} />}
                   </td>
                   <td className="px-6 py-4 text-sm text-black/60">{g.faqs.length}</td>
                   <td className="px-6 py-4 text-sm text-black/60 whitespace-nowrap">{when(g.updated_at)}</td>
@@ -167,6 +178,16 @@ export default function AdminGuides() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {french && (
+        <FrenchDialog
+          entity="guide"
+          itemKey={french.slug}
+          title={french.heading}
+          onClose={() => setFrench(null)}
+          onSaved={(fr_status) => setGuides((all) => all.map((g) => (g.slug === french.slug ? { ...g, fr_status } : g)))}
+        />
       )}
 
       {form && (

@@ -7,6 +7,8 @@ import { DESTINATION_SEED } from "@/lib/planner/destinations-seed";
 import { placeLine } from "@/lib/hotels/place";
 import { GOVERNORATES, governorateName } from "@/lib/hotels/governorates";
 import TranslateFrench from "../../components/TranslateFrench";
+import FrenchEditor, { FrenchChip } from "../../components/FrenchEditor";
+import type { FrStatus } from "@/lib/i18n/french-editor";
 
 const placeName = (slug: string | null) => DESTINATION_SEED.find((d) => d.slug === slug)?.name ?? slug ?? "";
 const oneDecimal = (v: number | string | null) => (v === null || v === "" || Number.isNaN(Number(v)) ? "–" : Number(v).toFixed(1));
@@ -15,7 +17,8 @@ const oneDecimal = (v: number | string | null) => (v === null || v === "" || Num
 // (the daily sync keeps Tunisia's best-rated stays); here the admin picks
 // which are featured on the homepage, in what order, hides any they don't
 // want on the site, corrects a governorate the sync got wrong, and writes a
-// stay's SEO texts and its guide ("The HighTunis guide" on its page).
+// stay's SEO texts and its guide ("The HighTunis guide" on its page), and
+// checks or corrects its French text.
 
 type Kind = "hotel" | "dar" | "home";
 const KIND_NAMES: Record<Kind, string> = { hotel: "Hotel", dar: "Dar", home: "Villa" };
@@ -52,6 +55,8 @@ interface Hotel {
   guide_body?: string | null;
   guide_good_to_know?: string[] | null;
   guide_faqs?: GuideFaq[] | null;
+  /** The French text's state; absent until supabase-phase15-french.sql has run. */
+  fr_status?: FrStatus | null;
 }
 
 interface GuideFaq {
@@ -349,8 +354,8 @@ export default function AdminHotels() {
   const [region, setRegion] = useState("");
   const [kind, setKind] = useState("");
   const [page, setPage] = useState(0);
-  // The SEO or guide form open under a row.
-  const [editor, setEditor] = useState<{ id: string; form: "seo" | "guide" } | null>(null);
+  // The SEO, guide or French form open under a row.
+  const [editor, setEditor] = useState<{ id: string; form: "seo" | "guide" | "fr" } | null>(null);
   const [guidesReady, setGuidesReady] = useState(true);
 
   const load = useCallback(
@@ -656,12 +661,12 @@ export default function AdminHotels() {
                           <p className="text-[11px] font-semibold text-black/50">
                             {`${KIND_NAMES[h.kind] ?? "Hotel"} · ${placeLine(h.city, governorateName(h.governorate) || placeName(h.destination_slug))}`}
                           </p>
-                          <div className="flex gap-4">
+                          <div className="flex flex-wrap gap-x-4">
                             <button
                               type="button"
                               aria-expanded={open === "seo"}
                               onClick={() => setEditor(open === "seo" ? null : { id: h.id, form: "seo" })}
-                              className={`mt-1 text-[10px] font-bold uppercase tracking-[2px] border-b ${
+                              className={`mt-1 whitespace-nowrap text-[10px] font-bold uppercase tracking-[2px] border-b ${
                                 custom ? "text-black border-black" : "text-black/40 border-black/20"
                               } hover:opacity-60`}
                             >
@@ -671,12 +676,20 @@ export default function AdminHotels() {
                               type="button"
                               aria-expanded={open === "guide"}
                               onClick={() => setEditor(open === "guide" ? null : { id: h.id, form: "guide" })}
-                              className={`mt-1 text-[10px] font-bold uppercase tracking-[2px] border-b ${
+                              className={`mt-1 whitespace-nowrap text-[10px] font-bold uppercase tracking-[2px] border-b ${
                                 hasGuide ? "text-black border-black" : "text-black/40 border-black/20"
                               } hover:opacity-60`}
                             >
                               {hasGuide ? "Guide: written" : "Guide: none"}
                             </button>
+                            <span className="mt-1">
+                              <FrenchChip
+                                status={h.fr_status}
+                                expanded={open === "fr"}
+                                label={h.name}
+                                onClick={() => setEditor(open === "fr" ? null : { id: h.id, form: "fr" })}
+                              />
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -802,13 +815,20 @@ export default function AdminHotels() {
                             onSave={(title, description) => void saveSeo(h, title, description)}
                             onClose={() => setEditor(null)}
                           />
-                        ) : (
+                        ) : open === "guide" ? (
                           <GuideEditor
                             hotel={h}
                             available={guidesReady}
                             busy={busy !== null}
                             onSave={(guide) => void saveGuide(h, guide)}
                             onClose={() => setEditor(null)}
+                          />
+                        ) : (
+                          <FrenchEditor
+                            entity="hotel"
+                            itemKey={h.id}
+                            onClose={() => setEditor(null)}
+                            onSaved={(fr_status) => setHotels((list) => list.map((x) => (x.id === h.id ? { ...x, fr_status } : x)))}
                           />
                         )}
                       </td>

@@ -1,11 +1,10 @@
 // The sync as the cron and the admin run it: the approved stay guides and
 // region guides, our destinations, the real store, then every page that
-// shows hotels is rebuilt.
+// shows hotels is rebuilt, in English and French.
 
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { notifyIndexNow, pageUrlsFor } from "../indexnow.ts";
-import { STAY_PAGES } from "../page-paths.ts";
+import { refreshStayPages } from "../page-refresh.ts";
 import { loadDestinations } from "../planner/data.ts";
 import { seedAndPublishGuides } from "../guides/publish.ts";
 import type { RegionGuideSeedResult } from "../guides/seed.ts";
@@ -28,10 +27,7 @@ export async function runHotelSync(): Promise<SyncResult & { guides: GuideSeedRe
     result = await syncHotels(await loadDestinations(), supabaseHotelStore, { apiKey });
   } finally {
     // Also when Nuitee failed: the guides written above must reach the pages.
-    revalidatePath("/");
-    revalidatePath("/listings");
-    revalidatePath(STAY_PAGES, "page");
-    revalidatePath("/sitemap.xml");
+    refreshStayPages();
     // New stays have new pages, and seeded stays new text: tell IndexNow
     // after the response (production only). Runs from the cron and the
     // admin's Sync now, both route handlers.

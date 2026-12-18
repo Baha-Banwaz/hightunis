@@ -205,10 +205,19 @@ export const guideUrl = (siteUrl: string, slug: string, locale: Locale = "en") =
 /**
  * The pages a new or edited guide changes, for IndexNow: /guides, the
  * guides themselves, and /listings (which links the guide for its region).
+ * Those of them with French text (frenchSlugs) add their French pages and
+ * /fr/guides; a French page still showing the English is not indexed, so it
+ * is left out.
  */
-export function guidePageUrls(siteUrl: string, slugs: readonly string[]): string[] {
+export function guidePageUrls(siteUrl: string, slugs: readonly string[], frenchSlugs: readonly string[] = []): string[] {
   if (!slugs.length) return [];
-  return [`${siteUrl}/guides`, ...slugs.map((s) => guideUrl(siteUrl, s)), `${siteUrl}/listings`];
+  const french = slugs.filter((s) => frenchSlugs.includes(s));
+  return [
+    `${siteUrl}/guides`,
+    ...slugs.map((s) => guideUrl(siteUrl, s)),
+    `${siteUrl}/listings`,
+    ...(french.length ? [`${siteUrl}/fr/guides`, ...french.map((s) => guideUrl(siteUrl, s, "fr"))] : []),
+  ];
 }
 
 /**

@@ -182,6 +182,15 @@ test("the pages IndexNow hears about when guides are added or edited", () => {
     `${SITE}/guides/where-to-stay-in-djerba`,
     `${SITE}/listings`,
   ]);
+  // Only a translated guide's French page: the other one is not indexed yet.
+  assert.deepEqual(guidePageUrls(SITE, [...REGION_GUIDE_SLUGS], ["where-to-stay-in-djerba"]), [
+    `${SITE}/guides`,
+    `${SITE}/guides/where-to-stay-in-tunis`,
+    `${SITE}/guides/where-to-stay-in-djerba`,
+    `${SITE}/listings`,
+    `${SITE}/fr/guides`,
+    `${SITE}/fr/guides/ou-loger-a-djerba`,
+  ]);
 });
 
 test("French structured data: French addresses, inLanguage only once the text is French", () => {

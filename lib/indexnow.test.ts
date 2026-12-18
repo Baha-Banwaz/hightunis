@@ -122,7 +122,7 @@ test("submitToIndexNow sends nothing when no URL qualifies, and survives network
   assert.deepEqual(res.batches, [{ urls: 1, status: 0, ok: false, body: "network down" }]);
 });
 
-test("pageUrlsFor gives a published row's page and its list, nothing for drafts", () => {
+test("pageUrlsFor gives a published row's page and its list, nothing for drafts; stays in both languages", () => {
   assert.deepEqual(
     pageUrlsFor("blog_posts", [
       { slug: "sidi-bou-said", published: true },
@@ -133,10 +133,14 @@ test("pageUrlsFor gives a published row's page and its list, nothing for drafts"
   assert.deepEqual(pageUrlsFor("properties", [{ slug: "villa-x", published: true }]), [
     "https://www.hightunis.com/listings/villa-x",
     "https://www.hightunis.com/listings",
+    "https://www.hightunis.com/fr/listings/villa-x",
+    "https://www.hightunis.com/fr/listings",
   ]);
   assert.deepEqual(pageUrlsFor("hotels", [{ slug: "dar-el-jeld" }]), [
     "https://www.hightunis.com/listings/dar-el-jeld",
     "https://www.hightunis.com/listings",
+    "https://www.hightunis.com/fr/listings/dar-el-jeld",
+    "https://www.hightunis.com/fr/listings",
   ]);
   assert.deepEqual(pageUrlsFor("blog_posts", [{ slug: "draft", published: false }]), []);
   assert.deepEqual(pageUrlsFor("inquiries", [{ slug: "x" }]), []);

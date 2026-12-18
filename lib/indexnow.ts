@@ -66,7 +66,9 @@ export function parseSitemapLocs(xml: string): string[] {
 
 // The public pages a saved (or deleted) admin row appears on: its own page and
 // the list it sits in. Unpublished rows have no public page, so they give
-// nothing.
+// nothing. A stay or estate has a French page too (/fr/listings), always
+// indexed (its title and description are French even before its text is),
+// so it is named as well; the blog is English only.
 export function pageUrlsFor(
   collection: string,
   rows: readonly Record<string, unknown>[] | null | undefined,
@@ -80,7 +82,9 @@ export function pageUrlsFor(
     if ("published" in row && row.published !== true) continue;
     urls.push(`https://${INDEXNOW_HOST}${base}/${encodeURIComponent(slug)}`);
   }
-  if (urls.length) urls.push(`https://${INDEXNOW_HOST}${base}`);
+  if (!urls.length) return [];
+  urls.push(`https://${INDEXNOW_HOST}${base}`);
+  if (base === "/listings") return [...urls, ...urls.map((u) => u.replace(`${INDEXNOW_HOST}/listings`, `${INDEXNOW_HOST}/fr/listings`))];
   return urls;
 }
 
