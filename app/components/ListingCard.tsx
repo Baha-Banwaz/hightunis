@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import HoverGallery from "./HoverGallery";
-import { RATING_LABEL } from "@/lib/hotels/queries";
+import { RATING_LABELS } from "@/lib/hotels/labels";
 import { ArrowRight } from "lucide-react";
+import { localePath, type Locale } from "@/lib/i18n/locales";
+import { CARD_TEXT } from "@/lib/i18n/text/stay";
 
 export interface ListingCardProps {
   slug: string;
@@ -18,6 +20,8 @@ export interface ListingCardProps {
   gallery?: string[] | null;
   /** Set on the cards above the fold so their image is not lazy-loaded. */
   priority?: boolean;
+  /** The page's language: the link and the card's words follow it. */
+  locale?: Locale;
 }
 
 export default function ListingCard({
@@ -30,6 +34,7 @@ export default function ListingCard({
   gallery,
   rating,
   priority = false,
+  locale = "en",
 }: ListingCardProps) {
   // Primary first, then the gallery. Blanks and duplicates removed so the
   // hover cycle never pauses on the same photograph twice or on nothing.
@@ -37,7 +42,7 @@ export default function ListingCard({
     new Set([imageUrl, ...(gallery ?? [])].filter((src): src is string => Boolean(src)))
   );
   return (
-    <Link href={`/listings/${slug}`} className="group flex flex-col cursor-pointer h-full">
+    <Link href={localePath(locale, `/listings/${slug}`)} className="group flex flex-col cursor-pointer h-full">
       <div className="relative">
         <HoverGallery
           images={images}
@@ -59,7 +64,7 @@ export default function ListingCard({
         </h3>
         {rating && (
           <span className="text-xs font-bold tracking-widest text-black/60">
-            <span className="sr-only">{RATING_LABEL}: </span>
+            <span className="sr-only">{`${RATING_LABELS[locale]}${locale === "fr" ? " " : ""}: `}</span>
             {rating}
           </span>
         )}
@@ -69,7 +74,7 @@ export default function ListingCard({
             <span className="text-lg font-bold text-black mt-1 uppercase tracking-tight">{price}</span>
           </div>
           <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[2px] group-hover:opacity-50 transition-opacity">
-            Explore <ArrowRight size={14} />
+            {CARD_TEXT[locale].explore} <ArrowRight size={14} />
           </span>
         </div>
       </div>

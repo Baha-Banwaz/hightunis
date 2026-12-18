@@ -2,20 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+import { useLocale } from "./LocaleProvider";
+import { DATE_TEXT } from "@/lib/i18n/text/stay";
+import type { Locale } from "@/lib/i18n/locales";
 
 function startOfDay(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-export function formatDate(date: Date | null) {
+/** "05 Jun 2026" / "05 juin 2026". */
+export function formatDate(date: Date | null, locale: Locale = "en") {
   if (!date) return "";
-  return `${String(date.getDate()).padStart(2, "0")} ${MONTHS[date.getMonth()].slice(0, 3)} ${date.getFullYear()}`;
+  return `${String(date.getDate()).padStart(2, "0")} ${DATE_TEXT[locale].short[date.getMonth()]} ${date.getFullYear()}`;
 }
 
 export default function DatePicker({
@@ -38,6 +36,9 @@ export default function DatePicker({
   invalid?: boolean;
   describedBy?: string;
 }) {
+  const locale = useLocale();
+  const text = DATE_TEXT[locale];
+  const MONTHS = text.months;
   const [open, setOpen] = useState(false);
   const [viewDate, setViewDate] = useState<Date>(() => value ?? new Date());
   const containerRef = useRef<HTMLDivElement>(null);
@@ -107,13 +108,13 @@ export default function DatePicker({
           value ? "text-black" : "text-black/60"
         }`}
       >
-        {value ? formatDate(value) : "Select date"}
+        {value ? formatDate(value, locale) : text.select}
       </button>
 
       {open && (
         <div
           role="dialog"
-          aria-label={`${label} calendar`}
+          aria-label={text.calendar(label)}
           className="absolute top-full left-0 right-0 z-30 mt-2 bg-white border-2 border-black p-4 shadow-[6px_6px_0_0_#000]"
         >
           {/* Month header */}
@@ -122,7 +123,7 @@ export default function DatePicker({
               type="button"
               onClick={() => setViewDate(new Date(year, month - 1, 1))}
               className="w-8 h-8 flex items-center justify-center border border-black hover:bg-black hover:text-white transition-colors"
-              aria-label="Previous month"
+              aria-label={text.previousMonth}
             >
               <ChevronLeft size={14} />
             </button>
@@ -133,7 +134,7 @@ export default function DatePicker({
               type="button"
               onClick={() => setViewDate(new Date(year, month + 1, 1))}
               className="w-8 h-8 flex items-center justify-center border border-black hover:bg-black hover:text-white transition-colors"
-              aria-label="Next month"
+              aria-label={text.nextMonth}
             >
               <ChevronRight size={14} />
             </button>
@@ -141,7 +142,7 @@ export default function DatePicker({
 
           {/* Weekday row */}
           <div className="grid grid-cols-7 mb-2">
-            {WEEKDAYS.map((d) => (
+            {text.weekdays.map((d) => (
               <span key={d} className="text-center text-[9px] font-bold uppercase tracking-widest text-black/60">
                 {d}
               </span>

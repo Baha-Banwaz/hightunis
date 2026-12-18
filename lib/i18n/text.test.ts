@@ -5,11 +5,14 @@ import { ABOUT_TEXT } from "./text/about.ts";
 import { SERVICES_TEXT } from "./text/services.ts";
 import { SITE_TEXT } from "./text/shell.ts";
 import { formatEur, formatEurCents } from "./format.ts";
+import { CONSENT_TEXT, DATE_TEXT, FORM_TEXT, LISTINGS_TEXT, STAY_TEXT } from "./text/stay.ts";
+import { CONTACT_CONSENT_TEXT, CONTACT_CONSENT_TEXT_FR } from "../consent.ts";
 
 const FRENCH_DESCRIPTIONS = {
   "/fr": HOME_TEXT.fr.metaDescription,
   "/fr/a-propos": ABOUT_TEXT.fr.description,
   "/fr/services": SERVICES_TEXT.fr.description,
+  "/fr/listings": LISTINGS_TEXT.fr.description,
 };
 
 test("French page descriptions are 140 to 160 characters and all different", () => {
@@ -40,4 +43,20 @@ test("prices: English unchanged, French as France writes them", () => {
   assert.equal(formatEur(240, "fr"), "240\u00a0€");
   assert.equal(formatEur(1234.4, "fr"), "1\u202f234\u00a0€");
   assert.equal(formatEurCents(7.45, "fr"), "7,45\u00a0€");
+});
+
+test("the consent line, put back together, is exactly the text stored with the enquiry", () => {
+  const whole = (c: (typeof CONSENT_TEXT)["en"]) => `${c.lead} ${c.and} ${c.link}${c.after}`;
+  assert.equal(whole(CONSENT_TEXT.en), CONTACT_CONSENT_TEXT);
+  assert.equal(whole(CONSENT_TEXT.fr), CONTACT_CONSENT_TEXT_FR);
+});
+
+test("stay page words: English as before, French with French times", () => {
+  assert.equal(STAY_TEXT.en.times("15:00", "12:00"), "Check-in from 15:00, check-out until 12:00");
+  assert.equal(STAY_TEXT.en.times(null, "12:00"), "Check-out until 12:00");
+  assert.equal(STAY_TEXT.fr.times("15:00", "12:00"), "Arrivée à partir de 15h00, départ jusqu'à 12h00");
+  assert.equal(STAY_TEXT.fr.times(null, "11:00"), "Départ jusqu'à 11h00");
+  assert.equal(STAY_TEXT.en.about("dar"), "About the house");
+  assert.equal(FORM_TEXT.fr.checkIn, "Arrivée");
+  assert.equal(DATE_TEXT.en.short.join(" "), DATE_TEXT.en.months.map((m) => m.slice(0, 3)).join(" "));
 });

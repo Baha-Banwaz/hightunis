@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useSyncExternalStore, type ReactNode } from "react";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { FILTER_TEXT } from "@/lib/i18n/text/stay";
 
 /**
  * The filters, and nothing else: a region (one of Tunisia's governorates)
@@ -70,6 +72,7 @@ export default function ListingsFilter({
   guides?: Record<string, RegionGuideLink>;
   children: ReactNode[];
 }) {
+  const text = FILTER_TEXT[useLocale()];
   const search = useSyncExternalStore(subscribe, readSearch, serverSearch);
   const params = new URLSearchParams(search);
   // Only values on offer count: an old or mistyped link shows everything.
@@ -87,13 +90,13 @@ export default function ListingsFilter({
     <>
       <div className="flex flex-col lg:flex-row lg:items-end gap-6 mb-6">
         <label className="flex flex-col gap-2 lg:w-80 shrink-0">
-          <span className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">Region</span>
+          <span className="text-[10px] font-bold uppercase tracking-[2px] text-black/60">{text.region}</span>
           <select
             value={region}
             onChange={(e) => setParam("region", e.target.value)}
             className="bg-transparent border-b-2 border-black pb-3 font-bold uppercase tracking-widest text-sm w-full cursor-pointer"
           >
-            <option value="">{`All of Tunisia (${type ? types.filter((t) => t === type).length : children.length})`}</option>
+            <option value="">{text.allTunisia(type ? types.filter((t) => t === type).length : children.length)}</option>
             {regionOptions.map((o) => (
               <option key={o.value} value={o.value}>
                 {`${o.label} (${inRegion(o.value)})`}
@@ -101,9 +104,9 @@ export default function ListingsFilter({
             ))}
           </select>
         </label>
-        <div className="flex flex-wrap gap-3" role="group" aria-label="Kind of stay">
+        <div className="flex flex-wrap gap-3" role="group" aria-label={text.kindGroup}>
           <button type="button" onClick={() => setParam("type", "")} aria-pressed={!type} className={chipClass(!type)}>
-            All stays
+            {text.allStays}
           </button>
           {typeOptions.map((o) => (
             <button
@@ -119,13 +122,13 @@ export default function ListingsFilter({
         </div>
       </div>
       <p role="status" className={`text-[10px] font-bold uppercase tracking-[2px] text-black/60 ${guide ? "mb-4" : "mb-12"}`}>
-        {count === 1 ? "1 stay" : `${count} stays`}
+        {text.count(count)}
       </p>
       {guide && (
         <p className="text-base font-medium text-black/70 mb-12">
-          New to {guide.place}?{" "}
+          {text.newTo(guide.place)}{" "}
           <Link href={guide.href} className="text-black font-bold border-b border-black hover:opacity-50 transition-opacity">
-            Read our guide to where to stay.
+            {text.readGuide}
           </Link>
         </p>
       )}
@@ -136,11 +139,11 @@ export default function ListingsFilter({
         heading; it is not shown because the filters above already say what
         this is to someone who can see them.
       */}
-      <h2 className="sr-only">Stays and estates</h2>
+      <h2 className="sr-only">{text.gridHeading}</h2>
 
       {count === 0 && (
         <p className="text-sm font-bold uppercase tracking-widest text-black/60 py-16">
-          Nothing of this kind here yet. Try another region, or ask our concierge.
+          {text.empty}
         </p>
       )}
 

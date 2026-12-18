@@ -79,7 +79,8 @@ export default async function ServicesView({ locale }: { locale: Locale }) {
   // The French site lays each service's French title and description over
   // the English (supabase-phase15-french.sql); without them, the English shows.
   const french = locale === "fr" ? await servicesFrench() : new Map<string, ServiceFrench>();
-  const services = (rawServices || []).map((service: any) => {
+  type ServiceRow = { id: string; title: string; description: string | null; icon: string | null; image_url: string | null };
+  const services = ((rawServices ?? []) as ServiceRow[]).map((service) => {
     if (locale !== "fr") return { ...service, englishTitle: service.title, english: new Set<string>() };
     const { service: shown, english } = frenchService(service, french.get(service.id) ?? null);
     return { ...shown, englishTitle: service.title, english };

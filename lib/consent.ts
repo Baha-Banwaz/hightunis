@@ -14,6 +14,13 @@ export const CONTACT_CONSENT_VERSION = "2026-09-20";
 export const CONTACT_CONSENT_TEXT =
   "I agree that HighTunis may use the details I have provided to contact me about this enquiry, and I have read the Privacy Policy.";
 
+/**
+ * The same consent on the French site (/fr), word for word as its forms show
+ * it. The Privacy Policy is in English only, and the line says so.
+ */
+export const CONTACT_CONSENT_TEXT_FR =
+  "J'accepte que HighTunis utilise les coordonnées que j'ai fournies pour me contacter au sujet de cette demande, et j'ai lu la Politique de confidentialité (en anglais).";
+
 /** Stored verbatim on the enquiry, with the version so wording changes stay traceable. */
 export function consentRecord(): {
   consent_given: true;
