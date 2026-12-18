@@ -11,7 +11,9 @@ import {
   type MotionValue,
 } from "framer-motion";
 import { usePlanner } from "@/app/components/planner/PlannerProvider";
-import { PLANNER_PROMPTS } from "@/app/components/planner/examples";
+import { plannerPrompts } from "@/app/components/planner/examples";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { HERO_TEXT } from "@/lib/i18n/text/hero";
 import { useTypewriter } from "@/app/components/planner/useTypewriter";
 import { BAR_BOX, HERO_STACK, WORDMARK } from "@/app/components/heroLayout";
 import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
@@ -50,15 +52,17 @@ const RISE = "hero-rise-glass [--d:1.05s]";
 
 export default function HeroPlannerBar({ progress }: { progress: MotionValue<number> }) {
   const { open } = usePlanner();
+  const locale = useLocale();
+  const text = HERO_TEXT[locale];
   const inputId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const lens = useLensSupport();
-  const [text, setText] = useState("");
+  const [draft, setDraft] = useState("");
   // The hero is still in view, so the placeholder may type.
   const [onScreen, setOnScreen] = useState(true);
 
-  const prompt = useTypewriter(PLANNER_PROMPTS, onScreen && !text);
+  const prompt = useTypewriter(plannerPrompts(locale), onScreen && !draft);
 
   const dim = useTransform(progress, toDim);
   const ink = useTransform(progress, toInk);
@@ -87,7 +91,7 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
       : undefined;
     open(value.trim() || undefined, origin);
     // Sent: the bar is ready for the next trip.
-    setText("");
+    setDraft("");
   };
 
   return (
@@ -103,7 +107,7 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
           style={{ color: ink, textShadow: inkShadow }}
           className="hero-rise [--d:0.95s] absolute inset-x-0 bottom-full mb-3 md:mb-4 text-center text-[15px] md:text-[17px] font-normal"
         >
-          Plan your trip with our AI concierge
+          {text.barTitle}
         </motion.p>
 
         {/* The glass, back to front: pane, dimming, edge (no lens), rim. Siblings, not nested. */}
@@ -120,21 +124,21 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
         <motion.form
           ref={formRef}
           role="search"
-          aria-label="Plan your trip with the AI concierge"
+          aria-label={text.formLabel}
           onSubmit={(e) => {
             e.preventDefault();
-            submit(text);
+            submit(draft);
           }}
           className="font-system hero-rise-glass [--d:1.05s] absolute inset-0 rounded-full pointer-events-auto flex items-center gap-3 md:gap-4 pl-6 pr-1.5 md:pl-7 md:pr-2"
         >
           <label htmlFor={inputId} className="sr-only">
-            Your dates and what you would love to see and do
+            {text.inputLabel}
           </label>
           <input
             id={inputId}
             type="text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
             maxLength={500}
             autoComplete="off"
             enterKeyHint="go"
@@ -144,10 +148,10 @@ export default function HeroPlannerBar({ progress }: { progress: MotionValue<num
           {/* The one primary action: a filled capsule on the glass, not more glass. */}
           <button
             type="submit"
-            aria-label="Plan my trip"
+            aria-label={text.submit}
             className="group lg-cta shrink-0 h-12 w-12 md:w-auto md:h-[52px] md:px-6 rounded-full flex items-center justify-center text-[15px] font-semibold tracking-[-0.01em] active:scale-[0.97] focus-visible:!rounded-full"
           >
-            <span className="hidden md:inline">Plan my trip</span>
+            <span className="hidden md:inline">{text.submit}</span>
             <span aria-hidden="true" className="reveal-arrow">
               <ArrowRight className="w-[18px] h-[18px] shrink-0" strokeWidth={2.25} />
             </span>

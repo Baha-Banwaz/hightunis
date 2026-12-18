@@ -10,6 +10,15 @@ import { placeLine } from "@/lib/hotels/place";
 import { isGovernorate } from "@/lib/hotels/governorates";
 import { travellerPlace } from "@/lib/hotels/destination-names";
 import type { StayKind } from "@/lib/hotels/content";
+import type { Locale } from "@/lib/i18n/locales";
+import {
+  KIND_LABELS_BY_LOCALE,
+  RATING_LABELS,
+  placeIn,
+  ratingLine as ratingLineIn,
+  stayBadge as stayBadgeIn,
+  starsLabel as starsLabelIn,
+} from "@/lib/hotels/labels";
 
 const CARD_COLUMNS =
   "id, liteapi_id, slug, name, kind, city, governorate, destination_slug, stars, rating, review_count, photos, featured, featured_order";
@@ -108,58 +117,50 @@ export function destinationName(slug: string | null | undefined): string {
  * Djerba", "Hammamet, Nabeul", "Gammarth, Tunis". A row not yet placed in a
  * governorate takes its planner destination.
  */
-export function stayPlace(h: Pick<HotelRow, "city" | "governorate" | "destination_slug">): string {
-  return isGovernorate(h.governorate)
+export function stayPlace(h: Pick<HotelRow, "city" | "governorate" | "destination_slug">, locale: Locale = "en"): string {
+  const place = isGovernorate(h.governorate)
     ? travellerPlace(h.city, h.governorate)
     : placeLine(h.city, destinationName(h.destination_slug));
+  return placeIn(locale, place);
 }
 
-/** The label for a kind of stay, as the filters and badges say it. */
-export const KIND_LABELS: Record<StayKind, string> = {
-  hotel: "Hotels",
-  dar: "Dars & guest houses",
-  home: "Villas & residences",
-};
+/** The label for a kind of stay, as the filters and badges say it (English; lib/hotels/labels.ts has both). */
+export const KIND_LABELS: Record<StayKind, string> = KIND_LABELS_BY_LOCALE.en;
 
 const toNum = (v: number | string | null): number | null => {
   const n = typeof v === "string" ? Number(v) : v;
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : null;
 };
 
-export function starsLabel(stars: number | string | null): string {
-  const n = toNum(stars);
-  return n ? `${Number.isInteger(n) ? n : n.toFixed(1)}-Star Hotel` : "Hotel";
+export function starsLabel(stars: number | string | null, locale: Locale = "en"): string {
+  return starsLabelIn(stars, locale);
 }
 
 /** The label on a stay's photo: "5-Star Hotel", "Dar & Guest House", "Private Residence". */
-export function stayBadge(h: Pick<HotelRow, "kind" | "stars">): string {
-  if (h.kind === "dar") return "Dar & Guest House";
-  if (h.kind === "home") return "Private Residence";
-  return starsLabel(h.stars);
+export function stayBadge(h: Pick<HotelRow, "kind" | "stars">, locale: Locale = "en"): string {
+  return stayBadgeIn(h, locale);
 }
 
-/** "9.2 · 1,956 reviews", or null when Nuitee has no rating. */
 /**
  * What the guest rating is labelled with: Nuitee (LiteAPI) gives the score
- * and the number of reviews, not the site they come from.
+ * and the number of reviews, not the site they come from. English; the
+ * French is RATING_LABELS.fr.
  */
-export const RATING_LABEL = "Guest rating from our booking partner";
+export const RATING_LABEL = RATING_LABELS.en;
 
-export function ratingLine(rating: number | string | null, reviews: number | null): string | null {
-  const r = toNum(rating);
-  if (!r) return null;
-  const count = reviews && reviews > 0 ? ` · ${reviews.toLocaleString("en-GB")} reviews` : "";
-  return `${r.toFixed(1)}${count}`;
+/** "9.2 · 1,956 reviews", or null when Nuitee has no rating. */
+export function ratingLine(rating: number | string | null, reviews: number | null, locale: Locale = "en"): string | null {
+  return ratingLineIn(rating, reviews, locale);
 }
 
-function hotelItem(h: HotelRow): CollectionItem {
+function hotelItem(h: HotelRow, locale: Locale = "en"): CollectionItem {
   return {
     kind: "hotel",
     key: `hotel:${h.id}`,
     slug: h.slug,
     title: h.name,
-    location: stayPlace(h),
-    badge: stayBadge(h),
+    location: stayPlace(h, locale),
+    badge: stayBadge(h, locale),
     region: h.governorate,
     type: h.kind,
     images: (h.photos ?? []).slice(0, CARD_PHOTOS),
@@ -197,7 +198,7 @@ function hotelsQuery(columns: string) {
 }
 
 /** Everything on /listings: the stays, then our own published estates. */
-export async function collectionItems(): Promise<CollectionItem[]> {
+export async function collectionItems(locale: Locale = "en"): Promise<CollectionItem[]> {
   const [hotels, estates] = await Promise.all([
     hotelsQuery(CARD_COLUMNS),
     supabase.from("properties").select(ESTATE_COLUMNS).eq("published", true).order("order", { ascending: true }),
@@ -205,7 +206,7 @@ export async function collectionItems(): Promise<CollectionItem[]> {
   logQueryError("hotels", hotels.error);
   logQueryError("properties", estates.error);
   return [
-    ...((hotels.data ?? []) as unknown as HotelRow[]).map(hotelItem),
+    ...((hotels.data ?? []) as unknown as HotelRow[]).map((h) => hotelItem(h, locale)),
     ...((estates.data ?? []) as EstateRow[]).map(estateItem),
   ];
 }
@@ -223,7 +224,7 @@ export type StayCardItem = {
  * The shown stays among these slugs, for the cards under a guide's lists.
  * A slug that is hidden or gone is simply missing (its link stays in the text).
  */
-export const stayCardsBySlug = cache(async (slugs: readonly string[]): Promise<Map<string, StayCardItem>> => {
+export const stayCardsBySlug = cache(async (slugs: readonly string[], locale: Locale = "en"): Promise<Map<string, StayCardItem>> => {
   if (!slugs.length) return new Map();
   const { data, error } = await supabase.from("hotels").select(CARD_COLUMNS).in("slug", [...slugs]);
   logQueryError("hotels", error);
@@ -233,9 +234,9 @@ export const stayCardsBySlug = cache(async (slugs: readonly string[]): Promise<M
       {
         slug: h.slug,
         name: h.name,
-        place: stayPlace(h),
+        place: stayPlace(h, locale),
         images: (h.photos ?? []).slice(0, 3),
-        rating: ratingLine(h.rating, h.review_count),
+        rating: ratingLine(h.rating, h.review_count, locale),
       },
     ]),
   );
@@ -246,7 +247,7 @@ export const stayCardsBySlug = cache(async (slugs: readonly string[]): Promise<M
  * first. Until anything is featured, the best-rated hotels, so the section
  * is never empty.
  */
-export async function homepageItems(limit = 9): Promise<CollectionItem[]> {
+export async function homepageItems(limit = 9, locale: Locale = "en"): Promise<CollectionItem[]> {
   const [hotels, estates] = await Promise.all([
     hotelsQuery(CARD_COLUMNS).limit(limit),
     supabase
@@ -260,10 +261,10 @@ export async function homepageItems(limit = 9): Promise<CollectionItem[]> {
   logQueryError("hotels", hotels.error);
   logQueryError("properties", estates.error);
   const hotelRows = (hotels.data ?? []) as unknown as HotelRow[];
-  const featured = hotelRows.filter((h) => h.featured).map(hotelItem);
+  const featured = hotelRows.filter((h) => h.featured).map((h) => hotelItem(h, locale));
   const ownEstates = ((estates.data ?? []) as EstateRow[]).map(estateItem);
   const picked = [...featured, ...ownEstates];
-  return (picked.length > 0 ? picked : hotelRows.map(hotelItem)).slice(0, limit);
+  return (picked.length > 0 ? picked : hotelRows.map((h) => hotelItem(h, locale))).slice(0, limit);
 }
 
 /**

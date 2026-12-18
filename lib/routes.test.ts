@@ -8,6 +8,12 @@ test("the root, however it is spelled", () => {
   }
 });
 
+test("the French home page has the same hero", () => {
+  assert.ok(isHomePath("/fr"));
+  assert.ok(isHomePath("/fr/"));
+  assert.ok(!isHomePath("/fr/listings"));
+});
+
 test("the Vercel /index re-render, which is the bug this exists for", () => {
   // The server rendered the home page under /index, so `pathname === "/"`
   // was false and the navbar shipped white over a dark hero.

@@ -6,6 +6,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { isHomePath } from "@/lib/routes";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { localePath } from "@/lib/i18n/locales";
+import { NAV_TEXT } from "@/lib/i18n/text/shell";
+import { useLocale } from "./LocaleProvider";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 
 // No animation library here any more. This component is in the site layout, so
 // whatever it imports is downloaded on every page: framer-motion's useScroll
@@ -13,15 +17,9 @@ import { SITE_CONFIG } from "@/lib/site-config";
 // and a panel slide, both of which CSS does natively.
 
 // Same names and targets as the footer: Agency is the agency division
-// (/services), About is the brand story (/about).
-const NAV_LINKS = [
-  { name: "Estates", href: "/listings" },
-  { name: "Agency", href: "/services" },
-  { name: "Journal", href: "/blog" },
-  { name: "Guides", href: "/guides" },
-  { name: "About", href: "/about" },
-  { name: "Concierge", href: "/contact" },
-];
+// (/services), About is the brand story (/about). The words are in
+// lib/i18n/text/shell.ts; on the French site each link goes to the French
+// page, except the Journal, which is in English only.
 
 export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -29,6 +27,13 @@ export default function Navbar() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const isHomePage = isHomePath(pathname);
+  const locale = useLocale();
+  const text = NAV_TEXT[locale];
+  const links = text.links.map((link) => {
+    const href = localePath(locale, link.href);
+    // A French page linking to an English one (the Journal) says so.
+    return { ...link, href, hrefLang: locale === "fr" && !href.startsWith("/fr") ? "en" : undefined };
+  });
 
   useEffect(() => {
     // The hero background reaches full white around 50vh; elsewhere the navbar
@@ -70,11 +75,11 @@ export default function Navbar() {
         }`}
       >
         {/* Comes in last in the homepage hero's first-visit entrance (globals.css). */}
-        <div className="hero-fade [--d:1.4s] flex items-center justify-between px-6 lg:px-12 h-24">
-          <Link href="/" className="flex-shrink-0 z-50">
+        <div className="hero-fade [--d:1.4s] flex items-center justify-between gap-6 px-6 lg:px-12 h-24">
+          <Link href={localePath(locale, "/")} className="flex-shrink-0 z-50">
             <Image
               src={logoSrc}
-              alt="HighTunis"
+              alt={text.logoAlt}
               width={583}
               height={509}
               className="h-[1.5rem] md:h-[2.1rem] lg:h-[2.4rem] w-auto object-contain transition-all duration-300"
@@ -82,16 +87,20 @@ export default function Navbar() {
             />
           </Link>
 
-          <div className="hidden md:flex items-center space-x-12">
-            {NAV_LINKS.map((link) => (
+          {/* Tighter on tablets (768-1023px), where seven items and the
+              language switch would otherwise run off the edge. */}
+          <div className="hidden md:flex items-center space-x-5 lg:space-x-12">
+            {links.map((link) => (
               <Link
-                key={link.name}
+                key={link.href}
                 href={link.href}
-                className="text-[10px] md:text-xs font-bold uppercase tracking-[3px] hover:opacity-50 transition-opacity"
+                hrefLang={link.hrefLang}
+                className="whitespace-nowrap text-[10px] lg:text-xs font-bold uppercase tracking-[3px] hover:opacity-50 transition-opacity"
               >
                 {link.name}
               </Link>
             ))}
+            <LanguageSwitcher className="whitespace-nowrap text-[10px] lg:text-xs font-bold uppercase tracking-[3px]" />
           </div>
 
           <div className="md:hidden flex items-center z-50">
@@ -100,11 +109,11 @@ export default function Navbar() {
               type="button"
               aria-expanded={isMobileMenuOpen}
               aria-controls="mobile-menu"
-              aria-label={isMobileMenuOpen ? "Close the navigation menu" : "Open the navigation menu"}
+              aria-label={isMobileMenuOpen ? text.closeMenu : text.openMenu}
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               className="text-[10px] font-bold uppercase tracking-[3px]"
             >
-              {isMobileMenuOpen ? "CLOSE" : "MENU"}
+              {isMobileMenuOpen ? text.close.toUpperCase() : text.menu.toUpperCase()}
             </button>
           </div>
         </div>
@@ -124,10 +133,11 @@ export default function Navbar() {
         }`}
       >
         <div className="flex flex-col space-y-8">
-          {NAV_LINKS.map((link) => (
+          {links.map((link) => (
             <Link
-              key={link.name}
+              key={link.href}
               href={link.href}
+              hrefLang={link.hrefLang}
               onClick={() => setIsMobileMenuOpen(false)}
               className="text-5xl font-black uppercase tracking-tighter text-black hover:text-black/50 transition-colors"
             >
@@ -136,9 +146,12 @@ export default function Navbar() {
           ))}
         </div>
 
-        <p className="absolute bottom-12 left-12 text-sm font-bold uppercase tracking-widest text-black/60">
-          EST. {SITE_CONFIG.foundedYear}
-        </p>
+        <div className="absolute bottom-12 inset-x-12 flex items-end justify-between gap-6 text-sm font-bold uppercase tracking-widest">
+          <p className="text-black/60">
+            {text.established.toUpperCase()} {SITE_CONFIG.foundedYear}
+          </p>
+          <LanguageSwitcher className="text-black" />
+        </div>
       </div>
     </>
   );

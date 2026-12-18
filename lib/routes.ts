@@ -13,7 +13,8 @@
  * failure people actually see, and it is the one page where first paint
  * matters most.
  */
-const HOME_PATHS = new Set(["/", "/index", "/index.html"]);
+// The French home page (/fr) has the same hero.
+const HOME_PATHS = new Set(["/", "/index", "/index.html", "/fr", "/fr/index"]);
 
 export function isHomePath(pathname: string | null | undefined): boolean {
   if (pathname === null || pathname === undefined || pathname === "") return true;
