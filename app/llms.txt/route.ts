@@ -2,7 +2,9 @@ import { supabase } from "@/lib/supabase";
 import { SITE_CONFIG, SITE_URL } from "@/lib/site-config";
 import { logQueryError } from "@/lib/query-log";
 import { collectionItems } from "@/lib/hotels/queries";
-import { listGuides } from "@/lib/guides/queries";
+import { getGuideIn, listGuides } from "@/lib/guides/queries";
+import { frenchSection, type FrenchGuideLink } from "@/lib/i18n/llms";
+import { frenchPathOf } from "@/lib/i18n/locales";
 
 // llms.txt, served as a route rather than a static file so the property and
 // journal lists stay in step with the database, exactly like sitemap.ts.
@@ -28,6 +30,18 @@ export async function GET() {
   logQueryError("blog_posts", postError);
 
   const guides = await listGuides();
+  // The guides already translated, with their French heading and description.
+  const frenchGuides: FrenchGuideLink[] = (
+    await Promise.all(
+      guides.map(async (g) => {
+        const fr = await getGuideIn("fr", g.slug);
+        const path = frenchPathOf(`/guides/${g.slug}`);
+        return fr && !fr.english && path
+          ? [{ heading: fr.guide.heading, description: fr.guide.meta_description, path }]
+          : [];
+      })
+    )
+  ).flat();
 
   const lines: string[] = [
     `# ${SITE_CONFIG.name}`,
@@ -73,6 +87,8 @@ export async function GET() {
       lines.push(`- [${p.title}](${SITE_URL}/blog/${p.slug})${p.excerpt ? `: ${p.excerpt.slice(0, 160)}` : ""}`);
     }
   }
+
+  lines.push("", ...frenchSection(SITE_URL, frenchGuides));
 
   lines.push(
     "",

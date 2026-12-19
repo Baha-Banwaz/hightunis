@@ -49,6 +49,23 @@ export function filterSiteUrls(urls: readonly unknown[]): { kept: string[]; reje
 
 // Every <loc> in a sitemap, with XML entities decoded (sitemaps escape & as
 // &amp;). Also accepts CDATA-wrapped values.
+/**
+ * The URLs whose path is `prefix` or lies under it ("/fr" keeps /fr and
+ * /fr/listings/x, not /frontier). For sending one part of the site, such as
+ * the French pages once they go live.
+ */
+export function urlsUnder(urls: readonly string[], prefix: string): string[] {
+  const base = `/${prefix.replace(/^\/+|\/+$/g, "")}`;
+  return urls.filter((raw) => {
+    try {
+      const path = new URL(raw).pathname.replace(/\/+$/, "") || "/";
+      return base === "/" || path === base || path.startsWith(`${base}/`);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function parseSitemapLocs(xml: string): string[] {
   const out: string[] = [];
   for (const m of xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?\s*<\/loc>/gi)) {

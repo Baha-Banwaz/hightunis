@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  urlsUnder,
   filterSiteUrls,
   indexNowKey,
   INDEXNOW_ENDPOINT,
@@ -171,4 +172,21 @@ test("notifyIndexNow only sends from the production deployment", async () => {
     if (prev === undefined) delete process.env.VERCEL_ENV;
     else process.env.VERCEL_ENV = prev;
   }
+});
+
+test("urlsUnder keeps a path and what lies under it, nothing that only starts the same", () => {
+  const urls = [
+    "https://www.hightunis.com/",
+    "https://www.hightunis.com/fr",
+    "https://www.hightunis.com/fr/listings/dar-el-jeld",
+    "https://www.hightunis.com/frontier",
+    "https://www.hightunis.com/listings/fr",
+    "not a url",
+  ];
+  assert.deepEqual(urlsUnder(urls, "/fr"), [
+    "https://www.hightunis.com/fr",
+    "https://www.hightunis.com/fr/listings/dar-el-jeld",
+  ]);
+  assert.deepEqual(urlsUnder(urls, "fr/"), urlsUnder(urls, "/fr"));
+  assert.equal(urlsUnder(urls, "/").length, 5);
 });
