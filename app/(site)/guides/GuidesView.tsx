@@ -52,7 +52,7 @@ export default async function GuidesView({ locale }: { locale: Locale }) {
           />
         )}
         <Breadcrumbs trail={trail} tone="dark" label={SITE_TEXT[locale].breadcrumb} />
-        <h1 className="text-6xl md:text-9xl font-black tracking-tighter uppercase text-black mb-12 border-b-2 border-black pb-8">
+        <h1 className="text-title-xl leading-none font-black tracking-tighter uppercase text-black mb-12 border-b-2 border-black pb-8">
           {text.heading}
         </h1>
 

@@ -38,6 +38,28 @@
   }
 }
 
+/* The very large uppercase titles. Fixed sizes (text-6xl md:text-9xl) were
+   too big for a long word on narrow screens: "COLLECTION", "INTROUVABLE" or a
+   hotel's name ran past the right edge on phones, and "COLLECTION" on
+   tablets. These follow the screen width so a word of about 12 letters (7.5
+   em in this face, uppercase and tight) fits inside the page's side margins
+   (3rem in all), and stop at the old sizes, so wide screens look as before.
+   A longer word still wraps where wrap-anywhere is set.
+     text-title-xl: page titles, was text-6xl md:text-9xl (60px, 128px)
+     text-title-lg: a stay's or post's name, was text-5xl md:text-8xl (48px, 96px) */
+@utility text-title-xl {
+  font-size: min(3.75rem, calc((100vw - 3rem) / 7.5));
+  @media (width >= 48rem) {
+    font-size: min(8rem, calc((100vw - 3rem) / 7.5));
+  }
+}
+@utility text-title-lg {
+  font-size: min(3rem, calc((100vw - 3rem) / 7.5));
+  @media (width >= 48rem) {
+    font-size: min(6rem, calc((100vw - 3rem) / 7.5));
+  }
+}
+
 /* The navigation fade, previously a framer-motion motion.div. As CSS it costs
    no JavaScript and begins at first paint instead of waiting for hydration.
    Starting at 0.35 rather than 0 so the content is painted, and therefore

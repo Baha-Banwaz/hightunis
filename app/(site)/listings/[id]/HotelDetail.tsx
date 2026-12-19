@@ -136,7 +136,7 @@ export default function HotelDetail({
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-8 mb-16 border-b-2 border-black pb-8">
           <div>
             <span className="text-xs font-bold uppercase tracking-[3px] text-black/60 mb-4 block">{place}</span>
-            <h1 className="text-5xl md:text-8xl font-black uppercase tracking-tighter leading-[0.95] break-words">
+            <h1 className="text-title-lg font-black uppercase tracking-tighter leading-[0.95] wrap-anywhere">
               {hotel.name}
             </h1>
             {areaGuide && (
@@ -173,7 +173,7 @@ export default function HotelDetail({
 
         {photos.length > 0 && <PropertyGallery images={photos} name={hotel.name} alts={alts} />}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-24 relative">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 lg:gap-12 xl:gap-24 relative">
           <div className="lg:col-span-8">
             {guide ? (
               <section aria-labelledby="guide" className="mb-20 max-w-3xl">

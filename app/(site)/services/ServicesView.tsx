@@ -104,7 +104,7 @@ export default async function ServicesView({ locale }: { locale: Locale }) {
           />
         )}
         <Breadcrumbs trail={trail} tone="dark" label={SITE_TEXT[locale].breadcrumb} />
-           <h1 className="text-7xl md:text-[10vw] font-black uppercase tracking-tighter leading-none mb-4">
+           <h1 className="text-[min(4.5rem,17vw)] md:text-[10vw] font-black uppercase tracking-tighter leading-none mb-4">
              {text.heading}
            </h1>
            <p className="text-xl md:text-3xl font-medium max-w-3xl tracking-tight">
@@ -145,7 +145,7 @@ export default async function ServicesView({ locale }: { locale: Locale }) {
                 <div className="w-full md:w-1/2">
                   <h2
                     lang={service.english.has("title") ? "en" : undefined}
-                    className="text-5xl md:text-7xl font-black uppercase tracking-tighter mb-8"
+                    className="text-[min(3rem,calc((100vw-3rem)/7.5))] md:text-7xl leading-none font-black uppercase tracking-tighter mb-8 wrap-anywhere"
                   >
                     {brandSafe(service.title)}
                   </h2>

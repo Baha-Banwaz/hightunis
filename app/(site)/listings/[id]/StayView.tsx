@@ -235,7 +235,7 @@ export default async function StayView({ id, locale }: { id: string; locale: Loc
             <span className="text-xs font-bold uppercase tracking-[3px] text-black/60 mb-4 block">
               {location}
             </span>
-            <h1 className="text-6xl md:text-9xl font-black uppercase tracking-tighter leading-none">
+            <h1 className="text-title-xl font-black uppercase tracking-tighter leading-none wrap-anywhere">
               {property.name}
             </h1>
           </div>
@@ -248,7 +248,7 @@ export default async function StayView({ id, locale }: { id: string; locale: Loc
         <PropertyGallery images={galleryImages} name={property.name} alts={estateAlts(locale, property, galleryImages.length)} />
 
         {/* Content & Booking Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-24 relative">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-24 lg:gap-12 xl:gap-24 relative">
 
           {/* Main Content */}
           <div className="lg:col-span-8">

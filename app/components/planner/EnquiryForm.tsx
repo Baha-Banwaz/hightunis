@@ -208,11 +208,13 @@ export default function EnquiryForm({
         <input id={`${id}-company`} type="text" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
       </div>
 
+      {/* Stacked on phones, side by side from sm. flex-1 only in the row: in the
+          column it would set the height to the text's and undo h-[54px]. */}
       <div className="mt-5 flex flex-col sm:flex-row gap-3">
         <button
           type="submit"
           disabled={state === "sending"}
-          className="flex-1 h-[54px] rounded-full bg-black text-white px-6 text-[16px] font-semibold tracking-[-0.01em] hover:bg-black/85 transition-colors disabled:opacity-50 focus-visible:!rounded-full"
+          className="sm:flex-1 h-[54px] rounded-full bg-black text-white px-6 text-[16px] font-semibold tracking-[-0.01em] hover:bg-black/85 transition-colors disabled:opacity-50 focus-visible:!rounded-full"
         >
           {state === "sending" ? t.sending : t.send}
         </button>

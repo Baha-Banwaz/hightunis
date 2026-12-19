@@ -36,7 +36,7 @@ export default function ThankYouView({ locale }: { locale: Locale }) {
         <p className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-8">
           {text.eyebrow}
         </p>
-        <h1 className="text-6xl md:text-9xl font-black uppercase tracking-tighter leading-none border-b-2 border-black pb-8 mb-12">
+        <h1 className="text-title-xl font-black uppercase tracking-tighter leading-none border-b-2 border-black pb-8 mb-12">
           {text.heading}
         </h1>
 
