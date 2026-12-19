@@ -1,11 +1,13 @@
 // The English to translate, as the translation job sees it (the same
 // candidate functions, so the same trimming and the same fingerprint).
 //
-// "copy": a copy of the live stays taken earlier (FRENCH_COPY_STAYS) and the
-// region guides as published from the code. Anything else: the file written by
-// supabase-phase15-french-export.sql, as JSON or as the CSV the SQL editor
-// downloads.
+// "copy": english-copy.json (the live stays and services, as their pages
+// showed them) and the region guides as published from the code. Anything
+// else: the file written by supabase-phase15-french-export.sql, as JSON or as
+// the CSV the SQL editor downloads.
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { REGION_GUIDES_MD } from "../../lib/guides/region-guides-source.ts";
 import { parseRegionGuides } from "../../lib/guides/region-guides.ts";
 import { estateCandidate, guideCandidate, hotelCandidate, serviceCandidate, type Candidate } from "../../lib/i18n/translate.ts";
@@ -36,15 +38,16 @@ function unwrap(v: unknown): Export {
   return { exported_at: x.exported_at as string | undefined, guides: list("guides"), hotels: list("hotels"), estates: list("estates"), services: list("services") };
 }
 
-const COPY_STAYS = process.env.FRENCH_COPY_STAYS ?? "/tmp/claude-0/s/201510661139/scratchpad/fr/stub-stays.json";
+const COPY = join(dirname(fileURLToPath(import.meta.url)), "english-copy.json");
 
 export function exportFromCopy(): Export {
-  const stays = JSON.parse(readFileSync(COPY_STAYS, "utf8")) as Record<string, unknown>[];
+  const copy = JSON.parse(readFileSync(COPY, "utf8")) as { hotels: Record<string, unknown>[]; services: Record<string, unknown>[] };
   return {
     guides: parseRegionGuides(REGION_GUIDES_MD).map((g) => ({ slug: g.slug, title: g.title, heading: g.heading, meta_description: g.meta_description, body: g.body, faqs: g.faqs })),
-    hotels: stays.filter((r) => r.in_feed !== false && !r.hidden),
+    hotels: copy.hotels,
+    // No estate is published (llms.txt lists none).
     estates: [],
-    services: [],
+    services: copy.services,
   };
 }
 

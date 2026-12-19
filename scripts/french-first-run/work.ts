@@ -166,7 +166,9 @@ function pendingKeys(): Set<string> {
   return keys;
 }
 
-const [cmd, ...args] = process.argv.slice(2);
+// Commands run only when this file is run, not when build-sql.ts imports it.
+const isMain = !!process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+const [cmd, ...args] = isMain ? process.argv.slice(2) : [];
 
 if (cmd === "units") {
   const rows = await loadCandidates(args[0] ?? "copy");
@@ -237,6 +239,6 @@ if (cmd === "units") {
     const left = all.filter((u) => !(keyOf(k, u.en) in dict));
     console.log(`${k}: ${all.length - left.length}/${all.length} done, ${left.reduce((n, u) => n + u.en.length, 0)} chars left`);
   }
-} else {
+} else if (isMain) {
   console.log("usage: units <source> | next <chars> [kinds] | merge <batch> | status");
 }
