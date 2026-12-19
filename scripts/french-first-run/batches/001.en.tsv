@@ -1,0 +1,216 @@
+1	f	Fitness facilities
+2	f	WiFi available
+3	f	Free WiFi
+4	f	Parking
+5	f	Non-smoking rooms
+6	f	Air conditioning
+7	f	Fitness center
+8	f	Swimming pool
+9	f	24-hour front desk
+10	f	Restaurant
+11	f	Room service
+12	f	Business center
+13	f	Heating
+14	f	Terrace
+15	f	Family rooms
+16	f	Garden
+17	f	Pets allowed
+18	f	Lift / Elevator
+19	f	Laundry
+20	f	Luggage storage
+21	f	Express check-in/check-out
+22	f	Safety deposit box
+23	f	Bar
+24	f	Fax/photocopying
+25	f	Soundproof rooms
+26	f	Facilities for disabled guests
+27	f	Ironing service
+28	f	Meeting/banquet facilities
+29	f	Tennis court
+30	f	Hot tub/Jacuzzi
+31	f	Car hire
+32	f	Sauna
+33	f	Dry cleaning
+34	f	Breakfast in the room
+35	f	Massage services
+36	f	Packed lunches
+37	f	Games room
+38	f	Spa/wellness center
+39	f	Barber/beauty shop
+40	f	Currency exchange
+41	f	Babysitting/child services
+42	f	Valet parking
+43	f	Hammam
+44	f	Non-smoking throughout
+45	f	Private parking
+46	f	Outdoor pool
+47	f	Private check-in/check-out
+48	f	Daily housekeeping
+49	f	Designated smoking area
+50	f	Accessible parking
+51	f	Parking garage
+52	f	Beachfront
+53	f	Concierge service
+54	f	Special diet menus - on request
+55	f	Grocery deliveries
+56	f	Wheelchair accessible
+57	f	Outdoor pool - seasonal
+58	f	Kid meals
+59	f	Snack bar
+60	f	Kids' outdoor play equipment
+61	f	Tour desk
+62	f	Children's playground
+63	f	Table tennis
+64	f	Billiards
+65	f	Sun terrace
+66	f	Street parking
+67	f	Electric vehicle charging station
+68	f	Indoor pool
+69	f	Private beach area
+70	f	Kid-friendly buffet
+71	f	Open-air bath
+72	f	Public Bath
+73	f	Entertainment staff
+74	f	Outdoor furniture
+75	f	Sun loungers or beach chairs
+76	f	Sun umbrellas
+77	f	Coffee Shop on site
+78	f	Spa/wellness center services
+79	f	Beauty Services
+80	f	Tennis equipment
+81	f	Beach
+82	f	Cashless payment available
+83	f	Fire extinguishers
+84	f	Free Parking
+85	f	Airport shuttle
+86	f	Mini golf
+87	f	Darts
+88	f	Karaoke
+89	f	Airport shuttle (additional charge)
+90	f	Board games/puzzles
+91	f	Minimarket on site
+92	f	ATM/cash machine on site
+93	f	Lockers
+94	f	Pool with view
+95	f	Heated pool
+96	f	Water park
+97	f	Water sport facilities on site
+98	f	Toilet with grab rails
+99	f	Indoor play area
+100	f	Evening entertainment
+101	f	Kids' club
+102	f	Golf course
+103	f	Water slide
+104	f	BBQ facilities
+105	f	Cycling
+106	f	Horse riding
+107	f	Canoeing
+108	f	Windsurfing
+109	f	Shared lounge/TV area
+110	f	Shuttle service (additional charge)
+111	f	Lower bathroom sink
+112	f	Higher level toilet
+113	f	Emergency cord in bathroom
+114	f	Hot spring bath
+115	f	Wine/champagne
+116	f	Airport drop off
+117	f	Airport pick up
+118	f	Fruits
+119	f	Steam room
+120	f	Shuttle service
+121	f	Staff adhere to local safety protocols
+122	f	Diving
+123	f	Solarium
+124	f	Adult only
+125	f	Pool bar
+126	f	Elevator
+127	f	Supervised childcare/activities
+128	f	ATM/banking
+129	f	Golfing nearby
+130	f	Scuba diving nearby
+131	f	Library
+132	f	Free breakfast
+133	f	Health club
+134	f	Safe-deposit box at front desk
+135	f	Porter/bellhop
+136	f	On private beach
+137	f	Full-service spa
+138	f	Billiards or pool table
+139	f	Tours/ticket assistance
+140	f	Free wired internet
+141	f	24-hour business center
+142	f	Turkish bath/Hammam
+143	f	Golf driving range on site
+144	f	Miniature golf on site
+145	f	Golf lessons on site
+146	f	Playground on site
+147	f	Tennis lessons on site
+148	f	Free self parking
+149	f	Free valet parking
+150	f	Airport transportation - pickup (surcharge)
+151	f	Free buffet breakfast
+152	f	Golf lessons with a pro
+153	f	Pro shop
+154	f	Clubhouse
+155	f	Banquet hall
+156	f	Golf cart
+157	f	Picnic area
+158	f	Hiking
+159	f	Fishing
+160	f	Laundry washed per local authority guidelines
+161	f	Cleaning standards that are effective against Coronavirus
+162	f	Physical distancing rules followed
+163	f	Hand sanitizer in guest room and key areas
+164	f	First aid kit available
+165	f	Sanitized tableware & silverware
+166	f	Invoice provided
+167	f	Guests can opt-out any cleaning services during stay
+168	f	Smoke alarms
+169	f	Property cleaned by professional cleaning companies
+170	f	Physical distancing in dining areas
+171	f	Food delivered to guest room
+172	f	Allergy-free room
+173	f	Outdoor fireplace
+174	f	Snorkelling
+175	f	Gift shops or newsstand
+176	f	Multilingual staff
+177	f	Pool umbrellas
+178	f	Wheelchair accessible parking
+179	f	Free reception
+180	f	Snack bar/deli
+181	f	Beach umbrellas
+182	f	Beach sun loungers
+183	f	Pool sun loungers
+184	f	Beach towels
+185	f	Beach volleyball on site
+186	f	Free continental breakfast
+187	f	Couples/private dining
+188	f	Private picnics
+189	f	Proposal/romance packages available
+190	f	Wheelchair-accessible public washroom
+191	f	Wheelchair-accessible van parking
+192	f	Wheelchair-accessible spa
+193	f	Wheelchair-accessible pool
+194	f	Wheelchair-accessible fitness center
+195	f	Wheelchair-accessible on-site restaurant
+196	f	Handrails in stairways
+197	f	Accessible shuttle
+198	f	No accessible shuttle
+199	f	Continental breakfast
+200	f	Rooftop pool
+201	f	Visual aids: Braille
+202	f	Guest rooms disinfected between stays
+203	f	Fence around pool
+204	f	Contactless check-in/check-out
+205	f	Shared stationery like menus, pens are removed
+206	f	Guest room sealed after cleaning
+207	f	Process in place to check health of guests
+208	f	Access to health care professionals
+209	f	Shallow end
+210	f	Yoga classes
+211	f	Fitness classes
+212	f	Vending machine - drinks
+213	f	24-hour security
+214	f	Security alarm
+215	f	Key card access
+216	f	Conference space
