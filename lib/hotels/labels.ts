@@ -67,6 +67,8 @@ const FRENCH_PLACES: [RegExp, string][] = [
   [/\bKelibia\b/g, "Kélibia"],
   [/\bAin Draham\b/g, "Aïn Draham"],
   [/\bMedina\b/g, "Médina"],
+  // The country, as the address and estate locations write it in English.
+  [/\bTunisia\b/g, "Tunisie"],
 ];
 
 export function frenchPlace(text: string): string {

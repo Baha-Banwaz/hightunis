@@ -7,6 +7,8 @@ import DatePicker from "@/app/components/DatePicker";
 import { brandSafe } from "@/app/components/Brand";
 import { useLocale } from "@/app/components/LocaleProvider";
 import { CONSENT_TEXT, ESTATE_FORM_TEXT, FORM_TEXT } from "@/lib/i18n/text/stay";
+import { inquiryErrorText } from "@/lib/i18n/text/inquiry";
+import { localePath } from "@/lib/i18n/locales";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // 8–15 digits, optional leading +, spaces/dashes/dots/parentheses allowed
@@ -139,6 +141,7 @@ export default function BookingForm({
         message: message.trim(),
         consent,
         company,
+        locale,
       }),
     }).catch(() => null);
 
@@ -146,13 +149,13 @@ export default function BookingForm({
       // The confirmation lives on its own page: it survives a refresh, can be
       // linked to, and has room to say what happens next. The property name is
       // not put in the URL - it would be guest data in a shareable link.
-      router.push("/thank-you");
+      router.push(localePath(locale, "/thank-you"));
       return;
     }
 
     setSubmitting(false);
     const body = await res?.json().catch(() => null);
-    setErrors({ submit: (locale === "en" && body?.error) || form.errors.generic });
+    setErrors({ submit: inquiryErrorText(locale, body, form.errors.generic, form.errors) });
     submitErrorRef.current?.focus();
   };
 

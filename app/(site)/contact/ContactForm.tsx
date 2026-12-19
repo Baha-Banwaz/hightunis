@@ -3,8 +3,12 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
 import { brandSafe } from "@/app/components/Brand";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { localePath } from "@/lib/i18n/locales";
+import { CONTACT_FORM_TEXT } from "@/lib/i18n/text/contact";
+import { inquiryErrorText } from "@/lib/i18n/text/inquiry";
+import { CONSENT_TEXT } from "@/lib/i18n/text/stay";
 
 type Field = "name" | "email" | "type" | "message" | "consent";
 
@@ -12,6 +16,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function ContactForm() {
   const router = useRouter();
+  // /contact or /fr/contact: the words, the errors and the page it goes to next.
+  const locale = useLocale();
+  const t = CONTACT_FORM_TEXT[locale];
+  const consentText = CONSENT_TEXT[locale];
 
   // The services page links here as /contact?subject=<service name>, so an
   // enquiry arrives saying which service it is about. Read once, as the
@@ -43,11 +51,11 @@ export default function ContactForm() {
    */
   const validate = () => {
     const next: Partial<Record<Field, string>> = {};
-    if (!formData.name.trim()) next.name = "Please enter your name";
-    if (!EMAIL_RE.test(formData.email.trim())) next.email = "Please enter a valid email address";
-    if (!formData.type.trim()) next.type = "Please tell us what this is about";
-    if (!formData.message.trim()) next.message = "Please write your message";
-    if (!consent) next.consent = "Please confirm you are happy for us to contact you";
+    if (!formData.name.trim()) next.name = t.errors.name;
+    if (!EMAIL_RE.test(formData.email.trim())) next.email = t.errors.email;
+    if (!formData.type.trim()) next.type = t.errors.type;
+    if (!formData.message.trim()) next.message = t.errors.message;
+    if (!consent) next.consent = t.errors.consent;
     setErrors(next);
     return next;
   };
@@ -73,19 +81,19 @@ export default function ContactForm() {
     const res = await fetch("/api/inquiries", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "contact", ...formData, consent, company }),
+      body: JSON.stringify({ kind: "contact", ...formData, consent, company, locale }),
     }).catch(() => null);
 
     if (res?.ok) {
       // The confirmation lives on its own page: it survives a refresh, can be
       // linked to, and has room to say what happens next.
-      router.push("/thank-you");
+      router.push(localePath(locale, "/thank-you"));
       return;
     }
 
     setLoading(false);
     const body = await res?.json().catch(() => null);
-    setSubmitError(body?.error ?? "We could not send your inquiry. Please try again.");
+    setSubmitError(inquiryErrorText(locale, body, t.failed, t.errors));
     errorSummaryRef.current?.focus();
   };
 
@@ -111,7 +119,7 @@ export default function ContactForm() {
 
       <div className="flex flex-col">
         <label htmlFor="contact-name" className="text-sm font-bold uppercase tracking-widest mb-4">
-          Full name
+          {t.name}
         </label>
         <input
           id="contact-name"
@@ -122,7 +130,7 @@ export default function ContactForm() {
           onChange={(e) => { setFormData({ ...formData, name: e.target.value }); clear("name"); }}
           aria-invalid={Boolean(errors.name)}
           aria-describedby={errors.name ? "contact-name-error" : undefined}
-          placeholder="YOUR NAME"
+          placeholder={t.namePlaceholder}
           className={fieldClass("name")}
         />
         {errors.name && <p id="contact-name-error" className={errorClass}>{errors.name}</p>}
@@ -130,7 +138,7 @@ export default function ContactForm() {
 
       <div className="flex flex-col">
         <label htmlFor="contact-email" className="text-sm font-bold uppercase tracking-widest mb-4">
-          Email address
+          {t.email}
         </label>
         <input
           id="contact-email"
@@ -141,7 +149,7 @@ export default function ContactForm() {
           onChange={(e) => { setFormData({ ...formData, email: e.target.value }); clear("email"); }}
           aria-invalid={Boolean(errors.email)}
           aria-describedby={errors.email ? "contact-email-error" : undefined}
-          placeholder="NAME@EMAIL.COM"
+          placeholder={t.emailPlaceholder}
           className={fieldClass("email")}
         />
         {errors.email && <p id="contact-email-error" className={errorClass}>{errors.email}</p>}
@@ -149,7 +157,7 @@ export default function ContactForm() {
 
       <div className="flex flex-col">
         <label htmlFor="contact-type" className="text-sm font-bold uppercase tracking-widest mb-4">
-          What is this about
+          {t.type}
         </label>
         <input
           id="contact-type"
@@ -159,7 +167,7 @@ export default function ContactForm() {
           onChange={(e) => { setFormData({ ...formData, type: e.target.value }); clear("type"); }}
           aria-invalid={Boolean(errors.type)}
           aria-describedby={errors.type ? "contact-type-error" : undefined}
-          placeholder="A STAY, A PARTNERSHIP, PRESS"
+          placeholder={t.typePlaceholder}
           className={fieldClass("type")}
         />
         {errors.type && <p id="contact-type-error" className={errorClass}>{errors.type}</p>}
@@ -167,7 +175,7 @@ export default function ContactForm() {
 
       <div className="flex flex-col">
         <label htmlFor="contact-message" className="text-sm font-bold uppercase tracking-widest mb-4">
-          Your message
+          {t.message}
         </label>
         <textarea
           id="contact-message"
@@ -176,7 +184,7 @@ export default function ContactForm() {
           onChange={(e) => { setFormData({ ...formData, message: e.target.value }); clear("message"); }}
           aria-invalid={Boolean(errors.message)}
           aria-describedby={errors.message ? "contact-message-error" : undefined}
-          placeholder="DATES, GUESTS, WHAT YOU ARE LOOKING FOR"
+          placeholder={t.messagePlaceholder}
           rows={4}
           className={`${fieldClass("message")} resize-none`}
         />
@@ -197,12 +205,11 @@ export default function ContactForm() {
             className="mt-1 w-5 h-5 shrink-0 accent-black cursor-pointer"
           />
           <span className="text-xs font-bold uppercase tracking-[2px] leading-[1.8] text-black/70 group-hover:text-black transition-colors">
-            {brandSafe(CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", ""))}{" "}
-            and I have read the{" "}
+            {brandSafe(consentText.lead)} {consentText.and}{" "}
             <Link href="/privacy" target="_blank" className="border-b border-black text-black hover:opacity-50 transition-opacity">
-              Privacy Policy
+              {consentText.link}
             </Link>
-            .
+            {consentText.after}
           </span>
         </label>
         {errors.consent && <p id="contact-consent-error" className={errorClass}>{errors.consent}</p>}
@@ -227,7 +234,7 @@ export default function ContactForm() {
         type="submit"
         className="disabled:opacity-50 self-start w-full md:w-auto bg-black text-white px-16 py-8 text-sm font-bold uppercase tracking-[3px] hover:bg-black/80 transition-colors mt-8"
       >
-        {loading ? "Sending your request" : "Send my request"}
+        {loading ? t.sending : t.send}
       </button>
     </form>
   );

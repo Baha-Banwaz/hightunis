@@ -10,7 +10,8 @@ import { formatEur, formatEurCents } from "@/app/components/LivePrice";
 import { useLocale } from "@/app/components/LocaleProvider";
 import { hotelBookPath } from "@/lib/hotels/book-link";
 import { dateLocale } from "@/lib/i18n/format";
-import type { Locale } from "@/lib/i18n/locales";
+import { localePath, type Locale } from "@/lib/i18n/locales";
+import { inquiryErrorText } from "@/lib/i18n/text/inquiry";
 import { BOOKING_TEXT, CONSENT_TEXT, FORM_TEXT } from "@/lib/i18n/text/stay";
 
 // The hotel page's booking panel: dates and guests, the live price for them,
@@ -210,15 +211,16 @@ export default function HotelBooking({
         message: message.trim(),
         consent,
         company,
+        locale,
       }),
     }).catch(() => null);
     if (res?.ok) {
-      router.push("/thank-you");
+      router.push(localePath(locale, "/thank-you"));
       return;
     }
     setSubmitting(false);
     const body = await res?.json().catch(() => null);
-    setErrors({ submit: (locale === "en" && body?.error) || form.errors.generic });
+    setErrors({ submit: inquiryErrorText(locale, body, form.errors.generic, form.errors) });
     submitErrorRef.current?.focus();
   };
 

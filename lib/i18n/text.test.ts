@@ -8,6 +8,7 @@ import { formatEur, formatEurCents } from "./format.ts";
 import { CONSENT_TEXT, DATE_TEXT, FORM_TEXT, LISTINGS_TEXT, STAY_TEXT } from "./text/stay.ts";
 import { GUIDES_TEXT } from "./text/guides.ts";
 import { CONTACT_CONSENT_TEXT, CONTACT_CONSENT_TEXT_FR } from "../consent.ts";
+import { CONTACT_TEXT } from "./text/contact.ts";
 
 const FRENCH_DESCRIPTIONS = {
   "/fr": HOME_TEXT.fr.metaDescription,
@@ -15,6 +16,7 @@ const FRENCH_DESCRIPTIONS = {
   "/fr/services": SERVICES_TEXT.fr.description,
   "/fr/listings": LISTINGS_TEXT.fr.description,
   "/fr/guides": GUIDES_TEXT.fr.description,
+  "/fr/contact": CONTACT_TEXT.fr.description,
 };
 
 test("French page descriptions are 140 to 160 characters and all different", () => {

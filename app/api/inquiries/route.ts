@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { formatZodError, publicInquirySchema } from "@/lib/validation";
 import { consentRecord } from "@/lib/consent";
+import { INQUIRY_ERRORS, type InquiryErrorCode } from "@/lib/i18n/text/inquiry";
 
 // Public write path for the contact form, the estate booking form and the
 // hotel pages' concierge request.
@@ -17,35 +18,46 @@ const MAX_PER_WINDOW = 5;
 const WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_BODY_BYTES = 32 * 1024;
 
+/**
+ * A refusal: the English text the forms have always shown, plus a code the
+ * French site turns into French (lib/i18n/text/inquiry.ts).
+ */
+function failure(code: InquiryErrorCode, status: number, headers?: HeadersInit) {
+  return NextResponse.json({ error: INQUIRY_ERRORS.en[code], code }, { status, headers });
+}
+
 export async function POST(req: Request) {
   const limit = rateLimit(`inquiry:${clientIp(req)}`, MAX_PER_WINDOW, WINDOW_MS);
   if (!limit.ok) {
-    return NextResponse.json(
-      { error: "Too many submissions. Please try again later." },
-      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
-    );
+    return failure("rate_limited", 429, { "Retry-After": String(limit.retryAfterSeconds) });
   }
 
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+    return failure("too_large", 413);
   }
 
   let body: unknown;
   try {
     body = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    return failure("invalid", 400);
   }
 
   const parsed = publicInquirySchema.safeParse(body);
   if (!parsed.success) {
+    // The field that failed first, so the French form can name it in French.
+    const field = parsed.error.issues[0]?.path[0];
     return NextResponse.json(
-      { error: formatZodError(parsed.error) },
+      { error: formatZodError(parsed.error), code: "field", field: typeof field === "string" ? field : null },
       { status: 400 }
     );
   }
   const input = parsed.data;
+  // English rows stay exactly as before: the column's default is 'en'. The
+  // consent is stored in the words the person read.
+  const language = input.locale === "fr" ? { locale: "fr" } : {};
+  const consent = consentRecord(input.locale);
 
   // status is set here, never taken from the client.
   let row: Record<string, unknown>;
@@ -59,11 +71,12 @@ export async function POST(req: Request) {
       status: "new",
       // Recorded server-side from a shared constant, so the stored wording is
       // provably the wording that was displayed.
-      ...consentRecord(),
+      ...consent,
+      ...language,
     };
   } else if (input.kind === "hotel") {
     if (input.checkOut <= input.checkIn) {
-      return NextResponse.json({ error: "Check-out must be after check-in" }, { status: 400 });
+      return failure("check_out", 400);
     }
 
     // The hotel must be one the site shows.
@@ -76,7 +89,7 @@ export async function POST(req: Request) {
       .maybeSingle();
 
     if (!hotel) {
-      return NextResponse.json({ error: "Unknown hotel" }, { status: 400 });
+      return failure("unknown_hotel", 400);
     }
 
     const children = input.childrenAges.length;
@@ -104,14 +117,12 @@ export async function POST(req: Request) {
       check_in: input.checkIn,
       check_out: input.checkOut,
       status: "new",
-      ...consentRecord(),
+      ...consent,
+      ...language,
     };
   } else {
     if (input.checkOut <= input.checkIn) {
-      return NextResponse.json(
-        { error: "Check-out must be after check-in" },
-        { status: 400 }
-      );
+      return failure("check_out", 400);
     }
 
     // The property must exist and be published before we accept a booking for it.
@@ -123,7 +134,7 @@ export async function POST(req: Request) {
       .single();
 
     if (!property) {
-      return NextResponse.json({ error: "Unknown property" }, { status: 400 });
+      return failure("unknown_property", 400);
     }
 
     // Reject dates that overlap an existing booking. The client checks this
@@ -137,10 +148,7 @@ export async function POST(req: Request) {
       .limit(1);
 
     if (clashes && clashes.length > 0) {
-      return NextResponse.json(
-        { error: "Those dates include unavailable nights" },
-        { status: 409 }
-      );
+      return failure("unavailable_dates", 409);
     }
 
     const details = [
@@ -163,7 +171,8 @@ export async function POST(req: Request) {
       check_in: input.checkIn,
       check_out: input.checkOut,
       status: "new",
-      ...consentRecord(),
+      ...consent,
+      ...language,
     };
   }
 
@@ -172,10 +181,7 @@ export async function POST(req: Request) {
   if (error) {
     // Logged server-side; the client gets nothing that describes the schema.
     console.error("[inquiries] insert failed:", error.message);
-    return NextResponse.json(
-      { error: "We could not record your inquiry. Please try again." },
-      { status: 500 }
-    );
+    return failure("failed", 500);
   }
 
   return NextResponse.json({ ok: true }, { status: 201 });

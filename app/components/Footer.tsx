@@ -5,6 +5,7 @@ import { Brand } from "@/app/components/Brand";
 import { LanguageSwitcher } from "@/app/components/LanguageSwitcher";
 import { FOOTER_TEXT } from "@/lib/i18n/text/shell";
 import { localePath, type Locale } from "@/lib/i18n/locales";
+import { placeIn } from "@/lib/hotels/labels";
 
 const SOCIAL_LINKS = [
   { label: "Instagram", href: SITE_CONFIG.social.instagram },
@@ -27,7 +28,7 @@ export default function Footer({ locale = "en" }: { locale?: Locale }) {
             <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">{text.headquarters}</span>
             <p className="text-xl font-bold tracking-tight mb-8">
               {SITE_CONFIG.headquarters.line1}<br/>
-              {SITE_CONFIG.headquarters.line2}
+              {placeIn(locale, SITE_CONFIG.headquarters.line2)}
             </p>
             <a translate="no" href={`mailto:${SITE_CONFIG.emails.hello}`} className="text-sm font-bold uppercase tracking-widest border-b border-white pb-1 hover:text-white/50 transition-colors">
               {SITE_CONFIG.emails.hello}
