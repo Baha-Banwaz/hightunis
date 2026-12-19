@@ -44,7 +44,7 @@ export default async function BlogPage() {
       <div className="max-w-[1600px] mx-auto px-6 lg:px-12">
         <JsonLd data={breadcrumbSchema(TRAIL)} />
         <Breadcrumbs trail={TRAIL} tone="dark" />
-        <h1 className="text-6xl md:text-9xl font-black tracking-tighter uppercase text-black mb-12 border-b-2 border-black pb-8">
+        <h1 className="text-title-xl leading-none font-black tracking-tighter uppercase text-black mb-12 border-b-2 border-black pb-8">
           Journal
         </h1>
 

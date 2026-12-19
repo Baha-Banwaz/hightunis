@@ -49,6 +49,23 @@ export function filterSiteUrls(urls: readonly unknown[]): { kept: string[]; reje
 
 // Every <loc> in a sitemap, with XML entities decoded (sitemaps escape & as
 // &amp;). Also accepts CDATA-wrapped values.
+/**
+ * The URLs whose path is `prefix` or lies under it ("/fr" keeps /fr and
+ * /fr/listings/x, not /frontier). For sending one part of the site, such as
+ * the French pages once they go live.
+ */
+export function urlsUnder(urls: readonly string[], prefix: string): string[] {
+  const base = `/${prefix.replace(/^\/+|\/+$/g, "")}`;
+  return urls.filter((raw) => {
+    try {
+      const path = new URL(raw).pathname.replace(/\/+$/, "") || "/";
+      return base === "/" || path === base || path.startsWith(`${base}/`);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function parseSitemapLocs(xml: string): string[] {
   const out: string[] = [];
   for (const m of xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?\s*<\/loc>/gi)) {
@@ -66,7 +83,9 @@ export function parseSitemapLocs(xml: string): string[] {
 
 // The public pages a saved (or deleted) admin row appears on: its own page and
 // the list it sits in. Unpublished rows have no public page, so they give
-// nothing.
+// nothing. A stay or estate has a French page too (/fr/listings), always
+// indexed (its title and description are French even before its text is),
+// so it is named as well; the blog is English only.
 export function pageUrlsFor(
   collection: string,
   rows: readonly Record<string, unknown>[] | null | undefined,
@@ -80,7 +99,9 @@ export function pageUrlsFor(
     if ("published" in row && row.published !== true) continue;
     urls.push(`https://${INDEXNOW_HOST}${base}/${encodeURIComponent(slug)}`);
   }
-  if (urls.length) urls.push(`https://${INDEXNOW_HOST}${base}`);
+  if (!urls.length) return [];
+  urls.push(`https://${INDEXNOW_HOST}${base}`);
+  if (base === "/listings") return [...urls, ...urls.map((u) => u.replace(`${INDEXNOW_HOST}/listings`, `${INDEXNOW_HOST}/fr/listings`))];
   return urls;
 }
 

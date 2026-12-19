@@ -27,7 +27,11 @@ import {
   type TransportAddOnKind,
 } from "@/lib/planner/types";
 import { quietDayPhotos } from "@/lib/planner/plan-photos";
-import { Brand, brandSafe } from "@/app/components/Brand";
+import { brandSafe } from "@/app/components/Brand";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { boardIn, planFormat, PLAN_TEXT, type PlanFormat } from "@/lib/i18n/text/planner";
+import { placeIn } from "@/lib/hotels/labels";
+import type { Locale } from "@/lib/i18n/locales";
 
 /*
  * The plan is content, not controls, so none of it is glass (Liquid Glass is
@@ -37,26 +41,12 @@ import { Brand, brandSafe } from "@/app/components/Brand";
  * one prominent action, "Request this plan". Book links are secondary.
  */
 
-const eurFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
-export const eur = (n: number) => eurFormat.format(n);
-const centsFormat = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** Euros as the partner shows them: €61, or €60.95 when there are cents. */
-const eurExact = (n: number) => (Number.isInteger(n) ? eur(n) : centsFormat.format(n));
-
-const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-export const shortDate = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? iso : dateFormat.format(d);
-};
-
-const longDateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-const longDate = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? iso : longDateFormat.format(d);
-};
-
-/** Hours, to the nearest half: 210 minutes reads "about 3.5 h". */
-const hours = (minutes: number | null) => (minutes ? `about ${Math.round(minutes / 30) / 2} h` : null);
+/** The page's words and number formats, for the plan's parts. */
+type Words = { locale: Locale; t: (typeof PLAN_TEXT)["en"]; f: PlanFormat };
+function useWords(): Words {
+  const locale = useLocale();
+  return { locale, t: PLAN_TEXT[locale], f: planFormat(locale) };
+}
 
 /** The sea and sky of the hero, for a day with no photo of its own. */
 const SEA = "bg-[radial-gradient(120%_120%_at_20%_0%,#cfe8ff_0%,#62b6ff_40%,#1f4fd1_100%)]";
@@ -86,6 +76,7 @@ function Photo({ src, alt, className = "aspect-[16/10]", fallback = "bg-stone" }
 
 /** A secondary action: a small white capsule on the grey row. */
 function BookingTag({ bookedBy, url, name }: { bookedBy: string; url: string | null; name: string }) {
+  const { t } = useWords();
   if (bookedBy === "partner_link" && url) {
     return (
       <a
@@ -94,14 +85,14 @@ function BookingTag({ bookedBy, url, name }: { bookedBy: string; url: string | n
         rel="noopener noreferrer sponsored"
         className={`inline-flex items-center gap-1 h-9 rounded-full bg-white px-4 text-[14px] font-semibold ${BLUE} shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-[#1f4fd1] hover:text-white transition-colors focus-visible:!rounded-full`}
       >
-        Book <span className="sr-only">{name} (opens in a new tab)</span>
+        {t.book} <span className="sr-only">{`${name} ${t.newTab}`}</span>
         <ArrowUpRight size={15} strokeWidth={2.25} aria-hidden="true" />
       </a>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 text-[13px] text-black/55">
-      <Check size={14} strokeWidth={2.25} aria-hidden="true" /> <Brand /> arranges it
+      <Check size={14} strokeWidth={2.25} aria-hidden="true" /> {brandSafe(t.arranges)}
     </span>
   );
 }
@@ -182,13 +173,14 @@ function dayCards(
   plan: Plan,
   removed: ReadonlySet<string>,
   removedExperiences: ReadonlySet<string>,
+  departure: string,
 ): { cards: DayCardData[]; unplaced: DayItem[] } {
   const experience = (e: ExperienceLine): DayItem => ({ kind: "experience", experience: e, removed: removedExperiences.has(e.ref) });
   const days: (PlanDay & { number: number | null })[] = plan.days.map((d, i) => ({ ...d, number: i + 1 }));
   const lastStay = plan.stays[plan.stays.length - 1];
   const addedDeparture = !days.some((d) => d.date === plan.checkout);
   if (addedDeparture) {
-    days.push({ date: plan.checkout, title: "Departure", location: lastStay?.destination ?? days[days.length - 1]?.location ?? "", activities: [], number: null });
+    days.push({ date: plan.checkout, title: departure, location: lastStay?.destination ?? days[days.length - 1]?.location ?? "", activities: [], number: null });
   }
   const dates = new Set(days.map((d) => d.date));
   const stayOn = (date: string) => plan.stays.find((s) => s.checkin <= date && date < s.checkout);
@@ -235,10 +227,10 @@ function dayCards(
   return { cards, unplaced };
 }
 
-const ADD_ON: Record<TransportAddOnKind, { text: string; icon: LucideIcon }> = {
-  airport_pickup: { text: "Airport pickup", icon: PlaneLanding },
-  airport_dropoff: { text: "Airport drop-off", icon: PlaneTakeoff },
-  private_driver: { text: "Private driver", icon: CarFront },
+const ADD_ON_ICON: Record<TransportAddOnKind, LucideIcon> = {
+  airport_pickup: PlaneLanding,
+  airport_dropoff: PlaneTakeoff,
+  private_driver: CarFront,
 };
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -257,6 +249,7 @@ const photoIn = {
 
 /** An experience the guest took off the plan: its name, struck through, and a way back. */
 function RemovedExperienceRow({ experience, onToggle }: { experience: ExperienceLine; onToggle?: (ref: string) => void }) {
+  const { t } = useWords();
   return (
     <motion.li variants={rowIn} className={`${SEPARATOR} flex flex-wrap items-center gap-x-3.5 gap-y-2 px-3.5 py-3 md:px-4`}>
       <span className="w-9 h-9 rounded-[10px] bg-black/[0.04] flex items-center justify-center shrink-0 text-black/35">
@@ -264,7 +257,7 @@ function RemovedExperienceRow({ experience, onToggle }: { experience: Experience
       </span>
       <div className="min-w-0 flex-1 basis-[180px]">
         <p className="text-[15px] leading-snug text-black/45 line-through decoration-black/30">{experience.title}</p>
-        <p className="mt-0.5 text-[13px] leading-snug text-black/45">Removed from your plan</p>
+        <p className="mt-0.5 text-[13px] leading-snug text-black/45">{t.removed}</p>
       </div>
       {onToggle && (
         <button
@@ -273,7 +266,7 @@ function RemovedExperienceRow({ experience, onToggle }: { experience: Experience
           className={`ml-auto inline-flex items-center gap-1 h-9 rounded-full bg-white px-4 text-[14px] font-semibold ${BLUE} shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-[#1f4fd1] hover:text-white transition-colors focus-visible:!rounded-full`}
         >
           <Plus size={15} strokeWidth={2.25} aria-hidden="true" />
-          Add back <span className="sr-only">{experience.title}</span>
+          {t.addBack} <span className="sr-only">{experience.title}</span>
         </button>
       )}
     </motion.li>
@@ -282,6 +275,7 @@ function RemovedExperienceRow({ experience, onToggle }: { experience: Experience
 
 /** One row inside a day: an icon, what it is, a few facts, and its price or Book. */
 function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: number; onToggleExperience?: (ref: string) => void }) {
+  const { locale, t, f } = useWords();
   if (item.kind === "experience" && item.removed) return <RemovedExperienceRow experience={item.experience} onToggle={onToggleExperience} />;
   let icon: LucideIcon;
   let title: React.ReactNode;
@@ -292,16 +286,21 @@ function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: 
 
   switch (item.kind) {
     case "transfer": {
-      const t = item.transfer;
       icon = CarFront;
+      const tr = item.transfer;
       title = (
         <>
-          {t.from} <span aria-hidden="true">→</span>
-          <span className="sr-only">to</span> {t.to}
+          {placeIn(locale, tr.from)} <span aria-hidden="true">→</span>
+          <span className="sr-only">{t.to}</span> {placeIn(locale, tr.to)}
         </>
       );
-      facts = [hours(t.durationMinutes), `${t.vehicles > 1 ? `${t.vehicles} × ` : ""}private ${t.vehicle}`];
-      side = t.totalEur === null ? <Price amount={<span className="text-[14px] font-medium text-black/60">Price on request</span>} /> : <Price amount={eur(t.totalEur)} />;
+      facts = [f.hours(tr.durationMinutes), t.vehicle(tr.vehicles, tr.vehicle)];
+      side =
+        tr.totalEur === null ? (
+          <Price amount={<span className="text-[14px] font-medium text-black/60">{t.priceOnRequest}</span>} />
+        ) : (
+          <Price amount={f.eur(tr.totalEur)} />
+        );
       break;
     }
     case "experience": {
@@ -313,8 +312,8 @@ function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: 
         e.rating !== null ? (
           <>
             <Star size={12} aria-hidden="true" className="inline -mt-0.5 mr-1 fill-current" />
-            {e.rating.toFixed(1)}
-            {e.reviews ? ` (${e.reviews.toLocaleString("en-GB")})` : ""}
+            {f.rating(e.rating)}
+            {e.reviews ? ` (${f.count(e.reviews)})` : ""}
           </>
         ) : null,
       ];
@@ -322,16 +321,16 @@ function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: 
         <>
           {e.priceForParty ? (
             // Viator's own price for this party and day: the total they will see.
-            <Price amount={eurExact(e.totalEur)} note={`for ${guests} guest${guests === 1 ? "" : "s"}`} />
+            <Price amount={f.eurExact(e.totalEur)} note={t.forGuests(guests)} />
           ) : (
             <Price
               amount={
                 <>
-                  <span className="text-[12px] font-normal text-black/50">from </span>
-                  {eurExact(e.fromPriceEur)}
+                  <span className="text-[12px] font-normal text-black/50">{t.from}</span>
+                  {f.eurExact(e.fromPriceEur)}
                 </>
               }
-              note="per person"
+              note={t.perPerson}
             />
           )}
           <BookingTag bookedBy={e.bookedBy} url={e.url} name={e.title} />
@@ -339,8 +338,8 @@ function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: 
             <button
               type="button"
               onClick={() => onToggleExperience(e.ref)}
-              aria-label={`Remove ${e.title} from your plan`}
-              title="Remove from your plan"
+              aria-label={t.remove(e.title)}
+              title={t.removeTitle}
               className="w-9 h-9 rounded-full bg-black/[0.05] flex items-center justify-center text-black/55 hover:bg-black/[0.1] hover:text-black transition-colors focus-visible:!rounded-full"
             >
               <X size={16} strokeWidth={2.25} aria-hidden="true" />
@@ -357,18 +356,14 @@ function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: 
       // The booking page lists every room; the price here is for this one.
       subtitle = s.room ? brandSafe(s.room) : null;
       facts = [
-        `${s.nights} night${s.nights === 1 ? "" : "s"}`,
-        s.board,
-        s.refundable === true ? "Free cancellation" : s.refundable === false ? "Non-refundable" : null,
-        s.kind === "partner" ? (
-          <>
-            <Brand /> partner
-          </>
-        ) : null,
+        t.nights(s.nights),
+        boardIn(locale, s.board),
+        s.refundable === true ? t.freeCancellation : s.refundable === false ? t.nonRefundable : null,
+        s.kind === "partner" ? brandSafe(t.partner) : null,
       ];
       side = (
         <>
-          <Price amount={eur(s.totalEur)} note={s.payLocallyEur > 0 ? `+ ${eur(s.payLocallyEur)} at the hotel` : undefined} />
+          <Price amount={f.eur(s.totalEur)} note={s.payLocallyEur > 0 ? t.atHotel(f.eur(s.payLocallyEur)) : undefined} />
           <BookingTag bookedBy={s.bookedBy} url={s.bookingUrl} name={s.name} />
         </>
       );
@@ -378,7 +373,7 @@ function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: 
       icon = Moon;
       title = (
         <>
-          <span className="font-normal text-black/55">Night at </span>
+          <span className="font-normal text-black/55">{t.nightAt}</span>
           {item.stay.name}
         </>
       );
@@ -387,7 +382,7 @@ function ItemRow({ item, guests, onToggleExperience }: { item: DayItem; guests: 
       icon = DoorOpen;
       title = (
         <>
-          <span className="font-normal text-black/55">Check out of </span>
+          <span className="font-normal text-black/55">{t.checkOutOf}</span>
           {item.stay.name}
         </>
       );
@@ -500,13 +495,15 @@ function DayCard({
     io.observe(el);
     return () => io.disconnect();
   }, [revealClockRef]);
+  const { locale, t, f } = useWords();
   const { inView, delay } = reveal;
   const drives = onToggleTransfer ? day.transfers : [];
   const kinds = onToggleAddOn ? day.addOnKinds : [];
-  const heading = day.number ? `Day ${day.number}` : "Departure";
+  const heading = day.number ? t.day(day.number) : t.departure;
+  const longDate = f.longDate(day.date);
 
   return (
-    <li ref={ref} aria-label={day.number ? `Day ${day.number} of ${total}, ${longDate(day.date)}` : `Departure, ${longDate(day.date)}`}>
+    <li ref={ref} aria-label={day.number ? t.dayOf(day.number, total, longDate) : t.departureOn(longDate)}>
       <motion.div
         variants={rise}
         custom={delay}
@@ -527,8 +524,8 @@ function DayCard({
               <span className={`font-semibold ${BLUE}`}>{heading}</span>
               <span className="text-black/50">
                 {" · "}
-                {longDate(day.date)}
-                {day.location ? ` · ${day.location}` : ""}
+                {longDate}
+                {day.location ? ` · ${placeIn(locale, day.location)}` : ""}
               </span>
             </p>
             <h4 className="mt-1.5 text-[24px] md:text-[28px] font-semibold tracking-[-0.025em] leading-[1.12]">{brandSafe(day.title)}</h4>
@@ -559,19 +556,19 @@ function DayCard({
 
           {drives.length + kinds.length > 0 && (
             <motion.div variants={rowIn} className="mt-auto">
-              <p className="px-1 mb-2 text-[13px] font-semibold text-black/50">Transport</p>
-              <ul className={GROUP} role="group" aria-label={`Transport for ${longDate(day.date)}`}>
-                {drives.map((t) => (
+              <p className="px-1 mb-2 text-[13px] font-semibold text-black/50">{t.transport}</p>
+              <ul className={GROUP} role="group" aria-label={t.transportFor(longDate)}>
+                {drives.map((tr) => (
                   <SwitchRow
-                    key={t.ref}
-                    on={!removedTransfers.has(t.ref)}
-                    onToggle={() => onToggleTransfer?.(t.ref)}
+                    key={tr.ref}
+                    on={!removedTransfers.has(tr.ref)}
+                    onToggle={() => onToggleTransfer?.(tr.ref)}
                     icon={CarFront}
-                    label="Private driver"
+                    label={t.addOn.private_driver}
                     detail={
                       <>
-                        {t.from} <span aria-hidden="true">→</span>
-                        <span className="sr-only">to</span> {t.to}
+                        {placeIn(locale, tr.from)} <span aria-hidden="true">→</span>
+                        <span className="sr-only">{t.to}</span> {placeIn(locale, tr.to)}
                       </>
                     }
                   />
@@ -581,13 +578,9 @@ function DayCard({
                     key={kind}
                     on={addOns.some((a) => a.kind === kind && a.date === day.date)}
                     onToggle={() => onToggleAddOn?.({ kind, date: day.date })}
-                    icon={ADD_ON[kind].icon}
-                    label={ADD_ON[kind].text}
-                    detail={
-                      <>
-                        <Brand /> quotes it with your plan
-                      </>
-                    }
+                    icon={ADD_ON_ICON[kind]}
+                    label={t.addOn[kind]}
+                    detail={brandSafe(t.quotes)}
                   />
                 ))}
               </ul>
@@ -639,6 +632,7 @@ export default function PlanView({
 }) {
   const reduceMotion = useReducedMotion() ?? false;
   const revealClockRef = useRef(0);
+  const { t, f } = useWords();
   const removed = new Set(removedTransfers);
   const removedExp = new Set(removedExperiences);
   const kept = plan.transfers.filter((t) => !removed.has(t.ref));
@@ -658,17 +652,17 @@ export default function PlanView({
   const pendingCount = kept.filter((t) => t.totalEur === null).length;
   const travellers = plan.adults + plan.childrenAges.length;
   const sortedAddOns = [...addOns].sort((a, b) => a.date.localeCompare(b.date));
-  const { cards, unplaced } = dayCards(plan, removed, removedExp);
+  const { cards, unplaced } = dayCards(plan, removed, removedExp, t.departure);
   return (
     <div className={`mt-5 rounded-[32px] ${GROUND} p-2 md:p-2.5 flex flex-col gap-2 md:gap-2.5`}>
       <div className="px-4 pt-4 pb-3 md:px-6 md:pt-6 md:pb-4">
         <p className="text-[13px] font-semibold text-black/50">
-          {shortDate(plan.checkin)} – {shortDate(plan.checkout)} · {travellers} guest{travellers === 1 ? "" : "s"}
+          {f.shortDate(plan.checkin)} – {f.shortDate(plan.checkout)} · {t.guests(travellers)}
         </p>
         <p className="mt-2 max-w-[760px] text-[17px] md:text-[19px] leading-[1.45] tracking-[-0.012em] text-black/85">{brandSafe(plan.intro)}</p>
       </div>
 
-      <section aria-label="Day by day">
+      <section aria-label={t.dayByDay}>
         <ol className="flex flex-col gap-2 md:gap-2.5">
           {cards.map((day) => (
             <DayCard
@@ -691,8 +685,8 @@ export default function PlanView({
       {onAddExperiences && (
         <section className="rounded-[24px] bg-white p-5 md:p-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <div className="min-w-0 flex-1 basis-[240px]">
-            <h3 className="text-[19px] font-semibold tracking-[-0.02em]">Want more to do?</h3>
-            <p className="mt-1 text-[15px] leading-relaxed text-black/60">The concierge can add more experiences to your days and keep the rest of your plan.</p>
+            <h3 className="text-[19px] font-semibold tracking-[-0.02em]">{t.moreTitle}</h3>
+            <p className="mt-1 text-[15px] leading-relaxed text-black/60">{t.moreBody}</p>
           </div>
           <button
             type="button"
@@ -701,13 +695,13 @@ export default function PlanView({
             className={`inline-flex items-center gap-1.5 h-11 rounded-full ${GROUND} px-5 text-[15px] font-semibold ${BLUE} hover:bg-[#1f4fd1] hover:text-white disabled:opacity-50 disabled:pointer-events-none transition-colors focus-visible:!rounded-full`}
           >
             <Plus size={17} strokeWidth={2.25} aria-hidden="true" />
-            Add more experiences
+            {t.moreButton}
           </button>
         </section>
       )}
 
       {unplaced.length > 0 && (
-        <Card title="Also in your plan">
+        <Card title={t.alsoInPlan}>
           <motion.ul
             variants={rise}
             initial={reduceMotion ? false : "hidden"}
@@ -723,7 +717,7 @@ export default function PlanView({
       )}
 
       {plan.notes.length > 0 && (
-        <Card title="Good to know">
+        <Card title={t.goodToKnow}>
           <ul className="mt-3 space-y-2 text-[15px] leading-relaxed text-black/70">
             {plan.notes.map((n) => (
               <li key={n} className="flex gap-3">
@@ -735,27 +729,27 @@ export default function PlanView({
         </Card>
       )}
 
-      <Card title="Indicative total" className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-x-12">
+      <Card title={t.totalTitle} className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-x-12">
         <div className="md:row-start-2">
           <dl className="mt-3 text-[15px]">
             {(
               [
-                ["Stays", totals.staysEur, false],
-                ["Transfers", totals.transfersEur, pendingCount > 0],
-                ["Experiences", totals.experiencesEur, false],
+                [t.stays, totals.staysEur, false],
+                [t.transfers, totals.transfersEur, pendingCount > 0],
+                [t.experiences, totals.experiencesEur, false],
               ] as const
             )
               .filter(([, v, pending]) => v > 0 || pending)
               .map(([k, v, pending]) => (
                 <div key={k} className="flex justify-between gap-4 py-2.5 border-b border-black/[0.07]">
                   <dt className="text-black/70">{k}</dt>
-                  <dd className="tabular-nums font-medium">{v > 0 ? `${eur(v)}${pending ? " + on request" : ""}` : "On request"}</dd>
+                  <dd className="tabular-nums font-medium">{v > 0 ? `${f.eur(v)}${pending ? t.plusOnRequest : ""}` : t.onRequest}</dd>
                 </div>
               ))}
             {sortedAddOns.length > 0 && (
               <div className="flex justify-between gap-4 py-2.5 border-b border-black/[0.07]">
-                <dt className="text-black/70">{`Transport add-ons (${sortedAddOns.length})`}</dt>
-                <dd className="font-medium">On request</dd>
+                <dt className="text-black/70">{t.addOns(sortedAddOns.length)}</dt>
+                <dd className="font-medium">{t.onRequest}</dd>
               </div>
             )}
           </dl>
@@ -765,16 +759,13 @@ export default function PlanView({
               out (which crashed the page on toggling an add-on). */}
           <p className="mt-3 text-[12px] text-black/50 leading-relaxed">
             {[
-              pendingCount > 0 &&
-                `${pendingCount === 1 ? "The transfer marked price on request is" : "Transfers marked price on request are"} not in the total; HighTunis quotes ${pendingCount === 1 ? "it" : "them"} when confirming your plan.`,
-              sortedAddOns.length > 0 && "Transport add-ons are quoted by HighTunis too.",
-              totals.payLocallyEur > 0 && `Plus ${eur(totals.payLocallyEur)} in local taxes paid at the hotels.`,
-              totals.partnerLinksEur > 0 && `Items marked Book (${eur(totals.partnerLinksEur)}) are booked and paid directly with our partners.`,
-              totals.partnerLinksEur > 0 &&
-                "Book opens the partner's checkout for the room in your plan; prices can change until you book, and experience pages may show them in your own currency.",
-              totals.hightunisEur > 0 &&
-                `HighTunis arranges ${totals.partnerLinksEur > 0 ? `the rest (${eur(totals.hightunisEur)})` : "all of it"} and confirms availability and price with you before anything is booked.`,
-              "Prices are indicative until confirmed.",
+              pendingCount > 0 && t.pendingTransfers(pendingCount),
+              sortedAddOns.length > 0 && t.addOnsQuoted,
+              totals.payLocallyEur > 0 && t.localTaxes(f.eur(totals.payLocallyEur)),
+              totals.partnerLinksEur > 0 && t.partnerItems(f.eur(totals.partnerLinksEur)),
+              totals.partnerLinksEur > 0 && t.partnerCheckout,
+              totals.hightunisEur > 0 && t.arrangesRest(totals.partnerLinksEur > 0 ? f.eur(totals.hightunisEur) : null),
+              t.indicative,
             ]
               .filter((s): s is string => Boolean(s))
               .map((s) => (
@@ -790,9 +781,9 @@ export default function PlanView({
         <div className="mt-6 md:mt-0 md:row-start-2 flex flex-col justify-end">
           <dl>
             <div>
-              <dt className="text-[13px] font-semibold text-black/50">Total</dt>
+              <dt className="text-[13px] font-semibold text-black/50">{t.total}</dt>
               <dd className="mt-1 text-[40px] md:text-[48px] font-semibold tracking-[-0.035em] leading-none tabular-nums">
-                {totals.totalEur > 0 ? eur(totals.totalEur) : "On request"}
+                {totals.totalEur > 0 ? f.eur(totals.totalEur) : t.onRequest}
               </dd>
             </div>
           </dl>
@@ -803,7 +794,7 @@ export default function PlanView({
               onClick={onRequest}
               className="mt-5 w-full h-[54px] rounded-full bg-black text-white text-[16px] font-semibold tracking-[-0.01em] hover:bg-black/85 active:scale-[0.99] transition focus-visible:!rounded-full"
             >
-              Request this plan
+              {t.request}
             </button>
           )}
         </div>

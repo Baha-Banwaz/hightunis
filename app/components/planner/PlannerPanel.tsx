@@ -3,14 +3,16 @@
 import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowUp, Globe2, Plane, Square, X } from "lucide-react";
 import { usePlannerChat, type ChatMessage } from "./usePlannerChat";
-import PlanView, { eur, shortDate } from "./PlanView";
+import PlanView from "./PlanView";
 import EnquiryForm from "./EnquiryForm";
 import AiOrb from "./AiOrb";
 import type { PlannerOrigin } from "./PlannerProvider";
-import { PLANNER_PROMPTS } from "./examples";
+import { plannerPrompts } from "./examples";
 import GlassLens, { useLensSupport } from "@/app/components/GlassLens";
 import { useTypewriter } from "./useTypewriter";
-import { Brand, brandSafe } from "@/app/components/Brand";
+import { brandSafe } from "@/app/components/Brand";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { planFormat, PLANNER_TEXT } from "@/lib/i18n/text/planner";
 import type { Plan, TransportAddOn } from "@/lib/planner/types";
 
 /** A secondary button in the conversation: a grey capsule. */
@@ -80,7 +82,9 @@ export default function PlannerPanel({
 }) {
   const titleId = useId();
   const inputId = useId();
-  const { messages, sessionId, busy, send, retry, stop, reset, latestPlan } = usePlannerChat();
+  const locale = useLocale();
+  const text = PLANNER_TEXT[locale];
+  const { messages, sessionId, busy, send, retry, stop, reset, latestPlan } = usePlannerChat(locale);
   const [draft, setDraft] = useState("");
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -203,7 +207,7 @@ export default function PlannerPanel({
     },
     [busy, send, removedExperiences, removedTransfers],
   );
-  const addExperiences = useCallback(() => submit("Please add more experiences to my plan."), [submit]);
+  const addExperiences = useCallback(() => submit(text.addMoreMessage), [submit, text]);
   const openEnquiry = useCallback(() => setEnquiryOpen(true), []);
 
   // A prefill from the hero bar: sent once, as the guest's message.
@@ -297,8 +301,8 @@ export default function PlannerPanel({
   const lastGuestText = [...messages].reverse().find((m) => m.role === "guest")?.text;
 
   // Example trips type themselves into the empty box until there is a plan.
-  const prompt = useTypewriter(PLANNER_PROMPTS, full && !draft && !latestPlan);
-  const orbNote = busy ? "Planning your trip…" : unseen ? "Your reply is ready" : null;
+  const prompt = useTypewriter(plannerPrompts(locale), full && !draft && !latestPlan);
+  const orbNote = busy ? text.orbBusy : unseen ? text.orbReady : null;
 
   return (
     <>
@@ -337,7 +341,7 @@ export default function PlannerPanel({
           role="log"
           aria-live="polite"
           aria-busy={busy}
-          aria-label="Conversation with the HighTunis concierge"
+          aria-label={text.log}
           className="absolute inset-0 overflow-y-auto overscroll-contain"
         >
           <div
@@ -345,7 +349,7 @@ export default function PlannerPanel({
             style={{ paddingBottom: dockHeight + 16 }}
           >
             {messages.length === 0 ? (
-              <EmptyState />
+              <EmptyState text={text} />
             ) : (
               <div className="flex flex-col gap-8">
                 {messages.map((m) =>
@@ -405,7 +409,7 @@ export default function PlannerPanel({
         >
           <div aria-hidden="true" className="scroll-edge-top absolute inset-x-0 top-0 -bottom-5" />
           <h2 id={titleId} className="relative text-[17px] font-semibold tracking-[-0.022em]">
-            <Brand /> concierge
+            {brandSafe(text.title)}
           </h2>
           {/* One glass capsule holds the header's controls, as Apple groups toolbar items. */}
           <div className="relative h-11 rounded-full pointer-events-auto">
@@ -421,9 +425,9 @@ export default function PlannerPanel({
                       setDraft("");
                       inputRef.current?.focus();
                     }}
-                    className="h-11 rounded-full pl-[18px] pr-3.5 text-[15px] font-medium tracking-[-0.01em] hover:bg-black/[0.05] transition-colors focus-visible:!rounded-full"
+                    className="h-11 rounded-full pl-[18px] pr-3.5 text-[15px] font-medium tracking-[-0.01em] whitespace-nowrap hover:bg-black/[0.05] transition-colors focus-visible:!rounded-full"
                   >
-                    New plan
+                    {text.newPlan}
                   </button>
                   <span aria-hidden="true" className="w-px h-5 bg-black/10" />
                 </>
@@ -432,8 +436,8 @@ export default function PlannerPanel({
                 type="button"
                 // detail 0: activated with Enter or Space, not a pointer.
                 onClick={(e) => minimise(e.detail === 0)}
-                aria-label="Minimise the trip planner"
-                title="Minimise. Your conversation stays."
+                aria-label={text.minimise}
+                title={text.minimiseTitle}
                 className="w-11 h-11 rounded-full flex items-center justify-center hover:bg-black/[0.05] transition-colors focus-visible:!rounded-full"
               >
                 <X size={19} strokeWidth={2} aria-hidden="true" />
@@ -457,7 +461,7 @@ export default function PlannerPanel({
                 className="relative flex items-end gap-2 pl-5 pr-2 py-2"
               >
                 <label htmlFor={inputId} className="sr-only">
-                  {latestPlan ? "Refine your plan" : "Your dates and what you would love to do"}
+                  {latestPlan ? text.refineLabel : text.startLabel}
                 </label>
                 <textarea
                   id={inputId}
@@ -472,14 +476,14 @@ export default function PlannerPanel({
                       submit(draft);
                     }
                   }}
-                  placeholder={latestPlan ? "Ask for a change…" : prompt}
+                  placeholder={latestPlan ? text.askChange : prompt}
                   className="flex-1 min-w-0 self-center resize-none bg-transparent py-2.5 text-[17px] leading-[1.35] tracking-[-0.02em] max-h-40 [field-sizing:content] placeholder:text-black/45 focus-visible:!outline-none focus-visible:!shadow-none"
                 />
                 {busy ? (
                   <button
                     type="button"
                     onClick={stop}
-                    aria-label="Stop"
+                    aria-label={text.stop}
                     className="shrink-0 w-11 h-11 rounded-full bg-black text-white flex items-center justify-center hover:bg-black/80 active:scale-95 transition focus-visible:!rounded-full"
                   >
                     <Square size={13} fill="currentColor" aria-hidden="true" />
@@ -488,7 +492,7 @@ export default function PlannerPanel({
                   <button
                     type="submit"
                     disabled={!draft.trim()}
-                    aria-label="Send"
+                    aria-label={text.send}
                     className="shrink-0 w-11 h-11 rounded-full bg-black text-white flex items-center justify-center hover:bg-black/80 active:scale-95 transition disabled:bg-black/[0.12] disabled:text-white focus-visible:!rounded-full"
                   >
                     <ArrowUp size={20} strokeWidth={2.4} aria-hidden="true" />
@@ -497,7 +501,7 @@ export default function PlannerPanel({
               </form>
             </div>
             <p className="relative mt-2 text-center text-[11px] text-black/45 leading-snug">
-              AI concierge. Prices are indicative until <Brand /> confirms them.
+              {brandSafe(text.disclaimer)}
             </p>
           </div>
         </div>
@@ -521,7 +525,7 @@ export default function PlannerPanel({
           ref={orbRef}
           type="button"
           onClick={onOpen}
-          aria-label={`Open the trip planner${orbNote ? `: ${orbNote}` : ""}`}
+          aria-label={text.open(orbNote)}
           aria-haspopup="dialog"
           className="relative w-16 h-16 rounded-full bg-black flex items-center justify-center shadow-[0_14px_36px_-10px_rgba(0,0,0,0.55)] hover:scale-105 active:scale-95 transition-transform focus-visible:!rounded-full"
         >
@@ -533,33 +537,16 @@ export default function PlannerPanel({
   );
 }
 
-function EmptyState() {
+type PanelText = (typeof PLANNER_TEXT)["en"];
+
+function EmptyState({ text }: { text: PanelText }) {
   return (
     <div className="my-auto py-10 flex flex-col items-center text-center">
-      <p className="text-[34px] md:text-[48px] font-semibold tracking-[-0.035em] leading-[1.05]">Where would you like to go?</p>
-      <p className="mt-4 max-w-[32rem] text-[17px] text-black/55 leading-[1.5] tracking-[-0.01em]">
-        Tell us when you are coming and what you would love to see and do. We come back with a day-by-day plan, our own villas and dars first, with
-        indicative prices you can refine. Nothing is booked until you ask us to.
-      </p>
+      <p className="text-[34px] md:text-[48px] font-semibold tracking-[-0.035em] leading-[1.05]">{text.emptyTitle}</p>
+      <p className="mt-4 max-w-[32rem] text-[17px] text-black/55 leading-[1.5] tracking-[-0.01em]">{text.emptyBody}</p>
     </div>
   );
 }
-
-/** While the concierge works: what it is doing right now, said with a shimmer. */
-// What the guest reads while the concierge works: friendly, not the tool
-// calls behind it. One every couple of seconds, in this order.
-const THINKING = [
-  "Reading your wishes…",
-  "Sketching your route…",
-  "Looking for stays you will love…",
-  "Comparing hotels and prices…",
-  "Finding the best-rated tours…",
-  "Checking the drive between towns…",
-  "Matching each day to your pace…",
-  "Picking the places locals love…",
-  "Checking dates and availability…",
-  "Adding the finishing touches…",
-];
 
 /** A small plane circling a globe: the concierge is planning a trip. */
 function TravelLoader() {
@@ -574,7 +561,10 @@ function TravelLoader() {
   );
 }
 
+/** While the concierge works: what it is doing right now, said with a shimmer. */
 function Thinking({ writing }: { writing: boolean }) {
+  const text = PLANNER_TEXT[useLocale()];
+  const THINKING = text.thinking;
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (writing) return;
@@ -583,12 +573,12 @@ function Thinking({ writing }: { writing: boolean }) {
   }, [writing]);
   // Past the last phrase, keep cycling the middle ones rather than restart.
   const phrase = tick < THINKING.length ? THINKING[tick]! : THINKING[2 + ((tick - THINKING.length) % (THINKING.length - 3))]!;
-  const status = writing ? "Writing your plan…" : phrase;
+  const status = writing ? text.writing : phrase;
   return (
     <div className="flex items-center gap-3 mb-3">
       <TravelLoader />
       {/* Announced once, plainly; the moving line is for the eyes. */}
-      <span className="sr-only">The concierge is working on your plan</span>
+      <span className="sr-only">{text.working}</span>
       <span key={status} aria-hidden="true" className="ai-shimmer ai-step-in text-[15px] font-medium">
         {status}
       </span>
@@ -646,18 +636,21 @@ function ReplyText({ text, done }: { text: string; done: boolean }) {
  */
 function EarlierPlan({ plan }: { plan: Plan }) {
   const [open, setOpen] = useState(false);
+  const locale = useLocale();
+  const text = PLANNER_TEXT[locale];
+  const { eur, shortDate } = planFormat(locale);
   return (
     <>
       <div className={NARROW}>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[20px] bg-[#f5f5f7] px-5 py-3.5">
           <p className="text-[14px] leading-snug text-black/60">
-            <span className="block font-semibold text-black/80">Earlier version of your plan</span>
+            <span className="block font-semibold text-black/80">{text.earlier}</span>
             {shortDate(plan.checkin)} – {shortDate(plan.checkout)}
             {plan.totals.totalEur > 0 ? ` · ${eur(plan.totals.totalEur)}` : ""}
-            {open ? "" : ". The latest is below."}
+            {open ? "" : text.latestBelow}
           </p>
           <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={secondary}>
-            {open ? "Hide it" : "Show it"}
+            {open ? text.hideIt : text.showIt}
           </button>
         </div>
       </div>
@@ -698,12 +691,13 @@ const ConciergeMessage = memo(function ConciergeMessage({
   busy: boolean;
 }) {
   const { text, plan, error, done } = message;
+  const words = PLANNER_TEXT[useLocale()];
 
   return (
     <div className="flex flex-col">
       <div className={NARROW}>
         {done ? (
-          <p className="mb-1.5 text-[13px] font-semibold text-black/45">Concierge</p>
+          <p className="mb-1.5 text-[13px] font-semibold text-black/45">{words.concierge}</p>
         ) : (
           <Thinking writing={!!text} />
         )}
@@ -742,7 +736,7 @@ const ConciergeMessage = memo(function ConciergeMessage({
             <p className="text-[15px]">{error.message}</p>
             {error.retryable && onRetry && (
               <button type="button" onClick={onRetry} className={`${secondary} mt-3`}>
-                Try again
+                {words.tryAgain}
               </button>
             )}
           </div>

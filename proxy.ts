@@ -12,11 +12,14 @@ import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
 
 //   /api/admin/cron/*  - Vercel's scheduler sends no cookie. These routes
 //                        authenticate with CRON_SECRET as a bearer token and
-//                        fail closed if it is unset.
+//                        fail closed if it is unset. Each one is listed by
+//                        name; lib/cron-paths.test.ts fails if one is missing.
 const PUBLIC_PATHS = new Set([
   "/admin/login",
   "/api/admin/login",
   "/api/admin/cron/finish-stays",
+  "/api/admin/cron/sync-hotels",
+  "/api/admin/cron/translate-fr",
 ]);
 
 export async function proxy(request: NextRequest) {

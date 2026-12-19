@@ -1,6 +1,5 @@
 import { cookies } from "next/headers";
-import { revalidatePath } from "next/cache";
-import { STAY_PAGES } from "@/lib/page-paths";
+import { refreshStayPages } from "@/lib/page-refresh";
 import { NextResponse, after } from "next/server";
 import { notifyIndexNow, pageUrlsFor } from "@/lib/indexnow";
 import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
@@ -23,13 +22,6 @@ const GUIDE_COLUMNS = "guide_best_for, guide_body, guide_good_to_know, guide_faq
 
 async function authorised() {
   return verifySessionToken((await cookies()).get(ADMIN_COOKIE)?.value);
-}
-
-function refreshPages() {
-  revalidatePath("/");
-  revalidatePath("/listings");
-  revalidatePath(STAY_PAGES, "page");
-  revalidatePath("/sitemap.xml");
 }
 
 /**
@@ -55,8 +47,11 @@ export async function GET() {
       .order("featured", { ascending: false })
       .order("featured_order", { ascending: true, nullsFirst: false })
       .order("rating", { ascending: false, nullsFirst: false });
-  let { data, error } = await read(`${COLUMNS}, ${GUIDE_COLUMNS}`);
-  // Before the phase-13 SQL: the list without guides (the editor says why).
+  // The French status (supabase-phase15-french.sql) for the FR chips; before
+  // that SQL, the list without it, and before phase 13 without the guides
+  // (the editor says why).
+  let { data, error } = await read(`${COLUMNS}, ${GUIDE_COLUMNS}, fr_status`);
+  if (error?.code === "42703") ({ data, error } = await read(`${COLUMNS}, ${GUIDE_COLUMNS}`));
   const guides = error?.code !== "42703";
   if (!guides) ({ data, error } = await read(COLUMNS));
   if (error) {
@@ -168,6 +163,6 @@ export async function PATCH(req: Request) {
     if (urls.length) after(() => notifyIndexNow(urls));
   }
 
-  refreshPages();
+  refreshStayPages();
   return NextResponse.json({ ok: true });
 }

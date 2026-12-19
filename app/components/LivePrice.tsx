@@ -1,6 +1,9 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { formatEur } from "@/lib/i18n/format";
+import { bilingual } from "@/lib/i18n/text";
 
 // Live "from" prices for the stay cards on a page.
 //
@@ -69,21 +72,19 @@ export function LivePriceProvider({ children }: { children: ReactNode }) {
   );
 }
 
-const eur = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+// The formats live in lib/i18n/format.ts, in both languages; these names
+// stay for the components that import them from here.
+export { formatEur, formatEurCents } from "@/lib/i18n/format";
 
-export function formatEur(amount: number): string {
-  return eur.format(Math.round(amount));
-}
-
-const eurCents = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", minimumFractionDigits: 2 });
-
-/** To the cent, for small sums such as a city tax: €7.45, not €7. */
-export function formatEurCents(amount: number): string {
-  return eurCents.format(amount);
-}
+const PRICE_TEXT = bilingual(
+  { from: (price: string) => `From ${price} / night`, seeDates: "See dates" },
+  { from: (price: string) => `À partir de ${price} / nuit`, seeDates: "Voir les dates" },
+);
 
 /** A card's price line: "From €240 / night", or "See dates" when none is known. */
 export function LivePrice({ hotelId }: { hotelId: string }) {
+  const locale = useLocale();
+  const text = PRICE_TEXT[locale];
   const request = useContext(RequestContext);
   const price = useContext(PricesContext)[hotelId];
   const ref = useRef<HTMLSpanElement>(null);
@@ -116,5 +117,5 @@ export function LivePrice({ hotelId }: { hotelId: string }) {
   }
   // One string child: a page translator then can't leave React holding a
   // text node it removed (see app/components/domGuard.ts).
-  return <span ref={ref}>{typeof price === "number" ? `From ${formatEur(price)} / night` : "See dates"}</span>;
+  return <span ref={ref}>{typeof price === "number" ? text.from(formatEur(price, locale)) : text.seeDates}</span>;
 }

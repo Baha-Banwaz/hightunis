@@ -6,7 +6,9 @@
 import { cache } from "react";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
-import { logQueryError } from "@/lib/query-log";
+import { frenchColumnsMissing, logQueryError } from "@/lib/query-log";
+import { GUIDE_FR_COLUMNS, frenchGuide, type GuideFrench } from "@/lib/i18n/overlay";
+import type { Locale } from "@/lib/i18n/locales";
 import { REGION_GUIDES_MD } from "./region-guides-source";
 import { REGION_GUIDE_SLUGS, parseRegionGuides, regionGuideFromRow, type RegionGuide } from "./region-guides";
 
@@ -38,3 +40,31 @@ export const listGuides = cache(async (): Promise<RegionGuide[]> => {
 export const getGuide = cache(async (slug: string): Promise<RegionGuide | null> => {
   return (await listGuides()).find((g) => g.slug === slug) ?? null;
 });
+
+/**
+ * The guides' French text by slug (supabase-phase15-french.sql), for /fr/guides.
+ * Empty until that SQL has run and a guide is translated: the French pages
+ * then show the English guide.
+ */
+export const listGuidesFrench = cache(async (): Promise<Map<string, GuideFrench>> => {
+  const { data, error } = await supabase.from("guides").select(GUIDE_FR_COLUMNS);
+  if (frenchColumnsMissing(error)) return new Map();
+  logQueryError("guides (French)", error);
+  return new Map(((data ?? []) as (GuideFrench & { slug: string })[]).map((row) => [row.slug, row]));
+});
+
+/**
+ * A guide as a page in this language shows it: in French, the French text
+ * when the guide has a French body, else the English guide (english: true).
+ */
+export const getGuideIn = cache(async (locale: Locale, slug: string): Promise<{ guide: RegionGuide; english: boolean } | null> => {
+  const guide = await getGuide(slug);
+  if (!guide || locale === "en") return guide ? { guide, english: false } : null;
+  return frenchGuide(guide, (await listGuidesFrench()).get(slug) ?? null);
+});
+
+/** Whether a guide has its French text yet, so its English page can name the French one (hreflang). */
+export async function hasFrenchGuide(slug: string): Promise<boolean> {
+  const fr = await getGuideIn("fr", slug);
+  return !!fr && !fr.english;
+}

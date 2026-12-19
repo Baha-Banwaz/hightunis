@@ -1,5 +1,7 @@
 import { SITE_CONFIG, SITE_URL } from "./site-config";
 import { stayJsonLd, type SeoStay } from "./hotels/seo";
+import type { Locale } from "./i18n/locales";
+import { SITE_TEXT } from "./i18n/text/shell";
 
 /**
  * JSON-LD. Every value here is either a verified fact from the site or is
@@ -35,7 +37,8 @@ export function JsonLd({ data }: { data: object }) {
  * than none, because search engines publish it): legalName, the street
  * address and postcode in Mahdia, telephone, openingHoursSpecification, geo.
  */
-export function organizationSchema() {
+export function organizationSchema(locale: Locale = "en") {
+  const text = SITE_TEXT[locale];
   return {
     "@context": "https://schema.org",
     "@type": "TravelAgency",
@@ -50,9 +53,39 @@ export function organizationSchema() {
       addressLocality: SITE_CONFIG.headquarters.line1,
       addressCountry: "TN",
     },
-    areaServed: { "@type": "Country", name: "Tunisia" },
+    areaServed: { "@type": "Country", name: text.country },
     sameAs: [SITE_CONFIG.social.instagram, SITE_CONFIG.social.tiktok, SITE_CONFIG.social.linkedin],
-    description: SITE_CONFIG.summary,
+    description: text.summary,
+    // The languages the team answers guests in.
+    knowsLanguage: ["en", "fr", "ar"],
+  };
+}
+
+/**
+ * A French page's own node, to say its language. schema.org gives
+ * inLanguage to creative works (WebPage, Article, FAQPage), not to Hotel,
+ * BreadcrumbList or the business, so the page carries it. English pages have
+ * never had one and still don't.
+ */
+export function webPageSchema(page: {
+  path: string;
+  englishPath: string;
+  name: string;
+  description: string;
+  type?: "WebPage" | "AboutPage" | "CollectionPage" | "ContactPage";
+}) {
+  const url = (path: string) => `${SITE_URL}${path === "/" ? "" : path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": page.type ?? "WebPage",
+    "@id": `${url(page.path)}#webpage`,
+    url: url(page.path),
+    name: page.name,
+    description: page.description,
+    inLanguage: "fr",
+    isPartOf: { "@type": "WebSite", name: SITE_CONFIG.name, url: SITE_URL },
+    about: { "@id": `${SITE_URL}/#business` },
+    translationOfWork: { "@type": "WebPage", url: url(page.englishPath), inLanguage: "en" },
   };
 }
 

@@ -13,6 +13,9 @@ import { addOnsText, planSummaryText, removedExperiencesText, removedTransfersTe
 //
 // The plan is loaded from the session on the server, never taken from the
 // browser, so the prices the team sees are the prices the server worked out.
+//
+// Errors keep their English words and add a code (and the field, for a
+// field), which the French site turns into French (enquiryErrorText).
 
 export const dynamic = "force-dynamic";
 
@@ -24,22 +27,28 @@ export async function POST(req: Request) {
   const limit = rateLimit(`planner-enquiry:${clientIp(req)}`, MAX_PER_WINDOW, WINDOW_MS);
   if (!limit.ok) {
     return NextResponse.json(
-      { error: "Too many submissions. Please try again later." },
+      { error: "Too many submissions. Please try again later.", code: "rate_limited" },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
     );
   }
 
   const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return NextResponse.json({ error: "Request is too large" }, { status: 413 });
+  if (raw.length > MAX_BODY_BYTES) return NextResponse.json({ error: "Request is too large", code: "too_large" }, { status: 413 });
   let body: unknown;
   try {
     body = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid request", code: "invalid" }, { status: 400 });
   }
 
   const parsed = planEnquirySchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path[0];
+    return NextResponse.json(
+      { error: formatZodError(parsed.error), code: "field", ...(typeof field === "string" ? { field } : {}) },
+      { status: 400 },
+    );
+  }
   const input = parsed.data;
 
   let plan;
@@ -47,10 +56,10 @@ export async function POST(req: Request) {
     plan = await latestPlan(input.sessionId);
   } catch (err) {
     console.error("[planner-enquiry] could not load the plan:", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "We could not record your request. Please try again." }, { status: 500 });
+    return NextResponse.json({ error: "We could not record your request. Please try again.", code: "failed" }, { status: 500 });
   }
   if (!plan) {
-    return NextResponse.json({ error: "There is no plan to send yet. Ask the concierge for a plan first." }, { status: 404 });
+    return NextResponse.json({ error: "There is no plan to send yet. Ask the concierge for a plan first.", code: "no_plan" }, { status: 404 });
   }
 
   const message = [
@@ -78,7 +87,9 @@ export async function POST(req: Request) {
         currency: "EUR",
         plan,
         planner_session_id: input.sessionId,
-        ...consentRecord(),
+        // Only set for French, so an English request is saved as before (the column defaults to 'en').
+        ...(input.locale === "fr" ? { locale: "fr" } : {}),
+        ...consentRecord(input.locale),
       },
     ])
     .select("id")
@@ -86,7 +97,7 @@ export async function POST(req: Request) {
 
   if (error || !inquiry) {
     console.error("[planner-enquiry] insert failed:", error?.message);
-    return NextResponse.json({ error: "We could not record your request. Please try again." }, { status: 500 });
+    return NextResponse.json({ error: "We could not record your request. Please try again.", code: "failed" }, { status: 500 });
   }
 
   const to = process.env.ENQUIRY_EMAIL?.trim() || SITE_CONFIG.emails.hello;
@@ -101,6 +112,7 @@ export async function POST(req: Request) {
       `Email: ${input.email}`,
       `Phone: ${input.phone}`,
       `Inquiry: ${inquiry.id} (in /admin/inquiries)`,
+      ...(input.locale === "fr" ? [`Language: French (sent from the French site, reply in French)`] : []),
       ``,
       message,
     ].join("\n"),

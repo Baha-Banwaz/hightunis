@@ -70,7 +70,14 @@ export const PARTNERS: Partner[] = [
  * motion. Logos are flattened to black or grey so no single
  * brand's colours compete with the page.
  */
-export default function PartnerLogos({ items = PARTNERS }: { items?: Partner[] }) {
+export default function PartnerLogos({
+  items = PARTNERS,
+  label = "Partner hotels",
+}: {
+  items?: Partner[];
+  /** The section's name for screen readers: "Hôtels partenaires" on the French site. */
+  label?: string;
+}) {
   if (items.length === 0) {
     return (
       <div className="px-6 lg:px-12 py-8">
@@ -90,7 +97,7 @@ export default function PartnerLogos({ items = PARTNERS }: { items?: Partner[] }
   const duration = Math.max(items.length * 4, 24);
 
   return (
-    <section aria-label="Partner hotels" className="bg-white pt-14 pb-4 md:pt-20 md:pb-8">
+    <section aria-label={label} className="bg-white pt-14 pb-4 md:pt-20 md:pb-8">
 
       <div className="relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,#000_10%,#000_90%,transparent)] motion-reduce:[mask-image:none]">
         <ul

@@ -13,12 +13,21 @@ export interface Crumb {
   href: string;
 }
 
-export function Breadcrumbs({ trail, tone = "dark" }: { trail: Crumb[]; tone?: "dark" | "light" }) {
+export function Breadcrumbs({
+  trail,
+  tone = "dark",
+  label = "Breadcrumb",
+}: {
+  trail: Crumb[];
+  tone?: "dark" | "light";
+  /** "Fil d'Ariane" on the French site. */
+  label?: string;
+}) {
   const muted = tone === "light" ? "text-white/50" : "text-black/60";
   const active = tone === "light" ? "text-white" : "text-black";
 
   return (
-    <nav aria-label="Breadcrumb" className="mb-10">
+    <nav aria-label={label} className="mb-10">
       <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[10px] font-bold uppercase tracking-[3px]">
         {trail.map((c, i) => {
           const last = i === trail.length - 1;

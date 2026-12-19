@@ -96,6 +96,8 @@ export const contactInquirySchema = z.object({
     error: "Please confirm you are happy for us to contact you about this enquiry",
   }),
   company: honeypot,
+  /** The site the request came from: stored, and the consent is recorded in its words. */
+  locale: z.enum(["en", "fr"]).default("en"),
 });
 
 export const bookingInquirySchema = z.object({
@@ -113,6 +115,8 @@ export const bookingInquirySchema = z.object({
     error: "Please confirm you are happy for us to contact you about this enquiry",
   }),
   company: honeypot,
+  /** The site the request came from: stored, and the consent is recorded in its words. */
+  locale: z.enum(["en", "fr"]).default("en"),
 });
 
 /**
@@ -145,6 +149,8 @@ export const planEnquirySchema = z.object({
     error: "Please confirm you are happy for us to contact you about this enquiry",
   }),
   company: honeypot,
+  /** The site the request came from: stored, and the consent is recorded in its words. */
+  locale: z.enum(["en", "fr"]).default("en"),
 });
 
 export type PlanEnquiry = z.infer<typeof planEnquirySchema>;
@@ -165,6 +171,8 @@ export const hotelInquirySchema = z.object({
     error: "Please confirm you are happy for us to contact you about this enquiry",
   }),
   company: honeypot,
+  /** The site the request came from: stored, and the consent is recorded in its words. */
+  locale: z.enum(["en", "fr"]).default("en"),
 });
 
 export const publicInquirySchema = z.discriminatedUnion("kind", [
@@ -505,3 +513,105 @@ export const adminRegionGuideSchema = z
       .refine((faqs) => faqs.every((f) => f.q && f.a), "Every question needs an answer, and every answer a question."),
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Admin: the French text of a stay, guide, estate or service, saved by hand
+// (supabase-phase15-french.sql has the same limits). Saved as "reviewed": the
+// translation job never overwrites it. Empty fields: null, and the French
+// page shows the English (or the French template, for SEO texts) there.
+// ---------------------------------------------------------------------------
+
+export const FRENCH_PARAGRAPHS_MAX = 60;
+export const FRENCH_PARAGRAPH_MAX = 5000;
+export const FRENCH_FACILITIES_MAX = 300;
+export const FRENCH_FACILITY_MAX = 120;
+
+/** Lines or paragraphs: empty ones dropped, an empty list null. */
+const optionalTextList = (maxItems: number, maxItem: number) =>
+  z
+    .array(z.string().transform((v) => clean(v.replace(/\r\n?/g, "\n"))).pipe(z.string().max(maxItem)))
+    .max(maxItems)
+    .transform((items) => items.filter(Boolean))
+    .transform((items) => (items.length ? items : null));
+
+/** Questions and answers: empty pairs dropped, half-filled ones refused, none null. */
+const optionalFaqs = z
+  .array(
+    z
+      .object({
+        q: z.string().transform(clean).pipe(z.string().max(GUIDE_QUESTION_MAX, "A question is too long")),
+        a: z.string().transform(clean).pipe(z.string().max(GUIDE_ANSWER_MAX, "An answer is too long")),
+      })
+      .strict(),
+  )
+  .max(GUIDE_LIST_MAX)
+  .transform((faqs) => faqs.filter((f) => f.q || f.a))
+  .refine((faqs) => faqs.every((f) => f.q && f.a), "Every question needs an answer, and every answer a question.")
+  .transform((faqs) => (faqs.length ? faqs : null));
+
+const guideSlug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(100);
+
+// Each field is optional: the editor sends the fields it shows (a stay
+// without a guide has no guide fields), and only those are written.
+const frenchHotel = z
+  .object({
+    description_fr: optionalTextList(FRENCH_PARAGRAPHS_MAX, FRENCH_PARAGRAPH_MAX).optional(),
+    facilities_fr: optionalTextList(FRENCH_FACILITIES_MAX, FRENCH_FACILITY_MAX).optional(),
+    seo_title_fr: optionalText(SEO_TITLE_MAX).optional(),
+    seo_description_fr: optionalText(SEO_DESCRIPTION_MAX).optional(),
+    guide_best_for_fr: optionalText(GUIDE_BEST_FOR_MAX).optional(),
+    guide_body_fr: optionalLongText(GUIDE_BODY_MAX).optional(),
+    guide_good_to_know_fr: optionalTextList(GUIDE_LIST_MAX, GUIDE_ITEM_MAX).optional(),
+    guide_faqs_fr: optionalFaqs.optional(),
+  })
+  .strict();
+
+const frenchGuide = z
+  .object({
+    title_fr: optionalText(REGION_GUIDE_TITLE_MAX).optional(),
+    heading_fr: optionalText(REGION_GUIDE_TITLE_MAX).optional(),
+    meta_description_fr: optionalText(REGION_GUIDE_META_MAX).optional(),
+    body_fr: optionalLongText(REGION_GUIDE_BODY_MAX).optional(),
+    faqs_fr: optionalFaqs.optional(),
+  })
+  .strict();
+
+const frenchEstate = z
+  .object({
+    description_fr: optionalLongText(20000).optional(),
+    seo_title_fr: optionalText(SEO_TITLE_MAX).optional(),
+    seo_description_fr: optionalText(SEO_DESCRIPTION_MAX).optional(),
+  })
+  .strict();
+
+const frenchService = z
+  .object({
+    title_fr: optionalText(200).optional(),
+    description_fr: optionalLongText(5000).optional(),
+  })
+  .strict();
+
+const frenchRequest = <K extends z.ZodType, F extends z.ZodType>(entity: "hotel" | "guide" | "estate" | "service", key: K, french: F) =>
+  z.object({ entity: z.literal(entity), key, french: french.optional(), retranslate: z.literal(true).optional() }).strict();
+
+/**
+ * Save a row's French text as reviewed (`french`: the fields to write), or
+ * ask for it to be translated again (`retranslate`: the next run replaces
+ * it). A stay, estate or service is named by its id, a guide by its slug.
+ */
+export const adminFrenchSchema = z
+  .discriminatedUnion("entity", [
+    frenchRequest("hotel", z.uuid(), frenchHotel),
+    frenchRequest("guide", guideSlug, frenchGuide),
+    frenchRequest("estate", z.uuid(), frenchEstate),
+    frenchRequest("service", z.uuid(), frenchService),
+  ])
+  .refine((v) => !v.french !== !v.retranslate, "Send the French text, or ask for a new translation, not both.");
+
+export type AdminFrenchInput = z.infer<typeof adminFrenchSchema>;
+
+/** Which row the French editor opens: GET ?entity=&key=. */
+export const adminFrenchQuerySchema = z.union([
+  z.object({ entity: z.enum(["hotel", "estate", "service"]), key: z.uuid() }),
+  z.object({ entity: z.literal("guide"), key: guideSlug }),
+]);

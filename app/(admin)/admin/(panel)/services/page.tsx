@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, X, Check } from "lucide-react";
 import ImageField from "../../components/ImageField";
+import { FrenchChip, FrenchDialog } from "../../components/FrenchEditor";
+import type { FrStatus } from "@/lib/i18n/french-editor";
 
 interface Service {
   id: string;
@@ -12,6 +14,8 @@ interface Service {
   image_url: string | null;
   order: number;
   published: boolean;
+  /** The French text's state (supabase-phase15-french.sql). */
+  fr_status?: FrStatus | null;
 }
 
 const EMPTY: Omit<Service, "id"> = {
@@ -30,6 +34,8 @@ export default function AdminServices() {
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
+  // The service whose French is open.
+  const [french, setFrench] = useState<Service | null>(null);
 
 
   const fetch_ = async () => {
@@ -123,7 +129,10 @@ export default function AdminServices() {
               {items.map((s) => (
                 <tr key={s.id} className="border-b border-black/5 hover:bg-black/[0.02] transition-colors">
                   <td className="px-6 py-4 text-sm text-black/40 font-bold">{s.order}</td>
-                  <td className="px-6 py-4 text-sm font-bold text-black">{s.title}</td>
+                  <td className="px-6 py-4 text-sm font-bold text-black">
+                    <div>{s.title}</div>
+                    <FrenchChip status={s.fr_status} label={s.title} onClick={() => setFrench(s)} />
+                  </td>
                   <td className="px-6 py-4 text-sm text-black/60 max-w-xs truncate">{s.description}</td>
                   <td className="px-6 py-4 text-center">
                     <button onClick={() => togglePublished(s.id, s.published)}
@@ -142,6 +151,16 @@ export default function AdminServices() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {french && (
+        <FrenchDialog
+          entity="service"
+          itemKey={french.id}
+          title={french.title}
+          onClose={() => setFrench(null)}
+          onSaved={(fr_status) => setItems((all) => all.map((x) => (x.id === french.id ? { ...x, fr_status } : x)))}
+        />
       )}
 
       {showForm && (

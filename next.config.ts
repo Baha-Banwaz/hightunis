@@ -101,6 +101,10 @@ const nextConfig: NextConfig = {
   experimental: {
     turbopackFileSystemCacheForBuild: false,
     turbopackFileSystemCacheForDev: false,
+    // The site has one root layout per language (app/(site), app/fr) and one
+    // for the admin, so the 404 for an unmatched address is its own document:
+    // app/global-not-found.tsx.
+    globalNotFound: true,
   },
 
   images: {

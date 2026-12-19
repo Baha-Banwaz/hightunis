@@ -1,4 +1,4 @@
-import { SITE_CONFIG } from "./site-config";
+import { SITE_CONFIG } from "./site-config.ts";
 
 /**
  * OpenGraph defaults, shared because Next REPLACES the whole `openGraph`

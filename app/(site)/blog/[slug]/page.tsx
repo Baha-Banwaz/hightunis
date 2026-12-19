@@ -112,7 +112,7 @@ export default async function BlogPostPage({
           <span className="text-xs font-bold uppercase tracking-[3px] text-black/60 mb-4 block">
             {formatDate(post.published_at ?? post.created_at)}
           </span>
-          <h1 className="text-5xl md:text-8xl font-black uppercase tracking-tighter leading-none">
+          <h1 className="text-title-lg font-black uppercase tracking-tighter leading-none wrap-anywhere">
             {brandSafe(post.title)}
           </h1>
         </div>

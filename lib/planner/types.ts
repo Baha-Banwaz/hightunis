@@ -1,6 +1,8 @@
 // Shapes shared by the planner's server code and the panel in the browser.
 // Nothing in this file may hold or reference a secret: the panel imports it.
 
+import type { PlannerErrorCode } from "../i18n/text/planner.ts";
+
 export type Destination = {
   slug: string;
   name: string;
@@ -120,7 +122,8 @@ export type PlannerEvent =
   /** "skipped": the call was the model's own mistake; the panel drops the step. */
   | { type: "tool"; name: string; label: string; status: "running" | "done" | "failed" | "skipped" }
   | { type: "plan"; plan: Plan }
-  | { type: "error"; message: string; retryable: boolean }
+  /** code: the browser shows its own words for it (lib/i18n/text/planner.ts); message is in the guest's language. */
+  | { type: "error"; code: PlannerErrorCode; message: string; retryable: boolean }
   | { type: "done" };
 
 /**

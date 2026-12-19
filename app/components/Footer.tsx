@@ -2,6 +2,10 @@ import Link from "next/link";
 import { SITE_CONFIG } from "@/lib/site-config";
 import { wordmarkFont } from "@/app/fonts";
 import { Brand } from "@/app/components/Brand";
+import { LanguageSwitcher } from "@/app/components/LanguageSwitcher";
+import { FOOTER_TEXT } from "@/lib/i18n/text/shell";
+import { localePath, type Locale } from "@/lib/i18n/locales";
+import { placeIn } from "@/lib/hotels/labels";
 
 const SOCIAL_LINKS = [
   { label: "Instagram", href: SITE_CONFIG.social.instagram },
@@ -9,16 +13,22 @@ const SOCIAL_LINKS = [
   { label: "LinkedIn", href: SITE_CONFIG.social.linkedin },
 ].filter((s) => s.href);
 
-export default function Footer() {
+export default function Footer({ locale = "en" }: { locale?: Locale }) {
+  const text = FOOTER_TEXT[locale];
+  // On the French site, links to English-only pages (the Journal, the legal pages) say so.
+  const link = (href: string) => {
+    const to = localePath(locale, href);
+    return { href: to, hrefLang: locale === "fr" && !to.startsWith("/fr") ? "en" : undefined };
+  };
   return (
     <footer className="bg-black text-white pt-24 pb-8 overflow-hidden">
       <div className="px-6 lg:px-12 max-w-[1600px] mx-auto border-t border-white/20 pt-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12 mb-24">
           <div className="col-span-1 md:col-span-2">
-            <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">Headquarters</span>
+            <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">{text.headquarters}</span>
             <p className="text-xl font-bold tracking-tight mb-8">
               {SITE_CONFIG.headquarters.line1}<br/>
-              {SITE_CONFIG.headquarters.line2}
+              {placeIn(locale, SITE_CONFIG.headquarters.line2)}
             </p>
             <a translate="no" href={`mailto:${SITE_CONFIG.emails.hello}`} className="text-sm font-bold uppercase tracking-widest border-b border-white pb-1 hover:text-white/50 transition-colors">
               {SITE_CONFIG.emails.hello}
@@ -26,29 +36,26 @@ export default function Footer() {
           </div>
 
           <div>
-             <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">Directory</span>
+             <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">{text.directory}</span>
              <ul className="space-y-4 text-xs font-bold uppercase tracking-[2px]">
-               <li><Link href="/listings" className="hover:text-white/50 transition-colors">Estates</Link></li>
-               <li><Link href="/services" className="hover:text-white/50 transition-colors">Agency</Link></li>
-               <li><Link href="/blog" className="hover:text-white/50 transition-colors">Journal</Link></li>
-               <li><Link href="/guides" className="hover:text-white/50 transition-colors">Guides</Link></li>
-               <li><Link href="/about" className="hover:text-white/50 transition-colors">About</Link></li>
-               <li><Link href="/contact" className="hover:text-white/50 transition-colors">Contact</Link></li>
+               {text.directoryLinks.map(({ name, href }) => (
+                 <li key={href}><Link {...link(href)} className="hover:text-white/50 transition-colors">{name}</Link></li>
+               ))}
              </ul>
           </div>
 
           <div>
-             <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">Legal</span>
+             <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">{text.legal}</span>
              <ul className="space-y-4 text-xs font-bold uppercase tracking-[2px]">
-               <li><Link href="/privacy" className="hover:text-white/50 transition-colors">Privacy</Link></li>
-               <li><Link href="/terms" className="hover:text-white/50 transition-colors">Terms</Link></li>
-               <li><Link href="/cookies" className="hover:text-white/50 transition-colors">Cookies</Link></li>
+               {text.legalLinks.map(({ name, href }) => (
+                 <li key={href}><Link {...link(href)} className="hover:text-white/50 transition-colors">{name}</Link></li>
+               ))}
              </ul>
           </div>
 
           {SOCIAL_LINKS.length > 0 && (
             <div>
-               <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">Social</span>
+               <span className="text-[10px] font-bold uppercase tracking-[3px] text-white/50 mb-6 block">{text.social}</span>
                <ul className="space-y-4 text-xs font-bold uppercase tracking-[2px]">
                  {SOCIAL_LINKS.map(({ label, href }) => (
                    <li key={label}>
@@ -75,8 +82,12 @@ export default function Footer() {
             </div>
         </div>
 
-        <div className="flex flex-col md:flex-row justify-between items-center mt-12 text-[10px] font-bold uppercase tracking-[2px] text-white/50">
-          <p>&copy; {new Date().getFullYear()} <Brand />. All Rights Reserved.</p>
+        <div className="flex flex-col md:flex-row justify-between items-center gap-6 mt-12 text-[10px] font-bold uppercase tracking-[2px] text-white/50">
+          <p>&copy; {new Date().getFullYear()} <Brand />. {text.rights}</p>
+          <div className="flex items-center gap-3">
+            <span>{text.language}</span>
+            <LanguageSwitcher className="text-white" tone="light" />
+          </div>
         </div>
       </div>
     </footer>

@@ -1,0 +1,16 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import type { Locale } from "@/lib/i18n/locales";
+
+// The page's language, for client components: the navbar, the planner, the
+// forms. Server components get it as a prop from their page instead.
+const LocaleContext = createContext<Locale>("en");
+
+export function LocaleProvider({ locale, children }: { locale: Locale; children: React.ReactNode }) {
+  return <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>;
+}
+
+export function useLocale(): Locale {
+  return useContext(LocaleContext);
+}

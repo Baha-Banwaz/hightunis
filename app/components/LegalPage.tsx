@@ -21,7 +21,7 @@ export function LegalPage({
     <div className="bg-white min-h-screen pt-32 pb-24 text-black">
       <div className="max-w-[1600px] mx-auto px-6 lg:px-12">
         <div className="mb-16 border-b-2 border-black pb-8">
-          <h1 className="text-6xl md:text-9xl font-black uppercase tracking-tighter leading-none mb-6">
+          <h1 className="text-title-xl font-black uppercase tracking-tighter leading-none mb-6">
             {title}
           </h1>
           <p className="text-xl md:text-2xl font-medium tracking-tight max-w-3xl">{intro}</p>

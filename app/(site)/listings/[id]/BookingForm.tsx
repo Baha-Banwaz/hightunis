@@ -3,9 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CONTACT_CONSENT_TEXT } from "@/lib/consent";
 import DatePicker from "@/app/components/DatePicker";
 import { brandSafe } from "@/app/components/Brand";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { CONSENT_TEXT, ESTATE_FORM_TEXT, FORM_TEXT } from "@/lib/i18n/text/stay";
+import { inquiryErrorText } from "@/lib/i18n/text/inquiry";
+import { localePath } from "@/lib/i18n/locales";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // 8–15 digits, optional leading +, spaces/dashes/dots/parentheses allowed
@@ -32,6 +35,10 @@ export default function BookingForm({
   propertyId: string;
   propertyName: string;
 }) {
+  const locale = useLocale();
+  const t = ESTATE_FORM_TEXT[locale];
+  const form = FORM_TEXT[locale];
+  const consentText = CONSENT_TEXT[locale];
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -82,20 +89,20 @@ export default function BookingForm({
 
   const validate = () => {
     const next: Record<string, string> = {};
-    if (!name.trim()) next.name = "Please enter your name";
-    if (!EMAIL_RE.test(email.trim())) next.email = "Please enter a valid email";
+    if (!name.trim()) next.name = form.errors.name;
+    if (!EMAIL_RE.test(email.trim())) next.email = form.errors.email;
     const digits = phone.replace(/[^\d]/g, "");
     if (!PHONE_RE.test(phone.trim()) || digits.length < 8 || digits.length > 15) {
-      next.phone = "Please enter a valid phone number";
+      next.phone = form.errors.phone;
     }
-    if (!consent) next.consent = "Please confirm you are happy for us to contact you";
-    if (!checkIn) next.checkIn = "Select a check-in date";
-    if (!checkOut) next.checkOut = "Select a check-out date";
+    if (!consent) next.consent = form.errors.consent;
+    if (!checkIn) next.checkIn = form.errors.checkIn;
+    if (!checkOut) next.checkOut = form.errors.checkOut;
     if (checkIn && checkOut && checkOut <= checkIn) {
-      next.checkOut = "Check-out must be after check-in";
+      next.checkOut = form.errors.checkOutAfter;
     }
     if (checkIn && checkOut && checkOut > checkIn && spanOverlapsBooking(checkIn, checkOut)) {
-      next.checkOut = "Those dates include unavailable nights";
+      next.checkOut = t.unavailableNights;
     }
     setErrors(next);
     return next;
@@ -134,6 +141,7 @@ export default function BookingForm({
         message: message.trim(),
         consent,
         company,
+        locale,
       }),
     }).catch(() => null);
 
@@ -141,13 +149,13 @@ export default function BookingForm({
       // The confirmation lives on its own page: it survives a refresh, can be
       // linked to, and has room to say what happens next. The property name is
       // not put in the URL - it would be guest data in a shareable link.
-      router.push("/thank-you");
+      router.push(localePath(locale, "/thank-you"));
       return;
     }
 
     setSubmitting(false);
     const body = await res?.json().catch(() => null);
-    setErrors({ submit: body?.error ?? "Something went wrong. Please try again." });
+    setErrors({ submit: inquiryErrorText(locale, body, form.errors.generic, form.errors) });
     submitErrorRef.current?.focus();
   };
 
@@ -160,14 +168,14 @@ export default function BookingForm({
     <form
       onSubmit={handleSubmit}
       noValidate
-      aria-label={`Request a stay at ${propertyName}`}
+      aria-label={t.requestAt(propertyName)}
       className="sticky top-32 border-2 border-black p-12 bg-white flex flex-col"
     >
-      <h3 className="text-3xl font-black uppercase tracking-tighter mb-8 border-b-2 border-black pb-4">Reserve Space</h3>
+      <h3 className="text-3xl font-black uppercase tracking-tighter mb-8 border-b-2 border-black pb-4">{t.heading}</h3>
 
       <div className="flex flex-col space-y-6 mb-10">
         <div className="flex flex-col border-b border-black pb-4">
-          <label htmlFor="booking-name" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">Full Name</label>
+          <label htmlFor="booking-name" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">{form.fullName}</label>
           <input
             id="booking-name"
             name="name"
@@ -177,14 +185,14 @@ export default function BookingForm({
             onChange={(e) => { setName(e.target.value); setErrors((p) => ({ ...p, name: "" })); }}
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? "booking-name-error" : undefined}
-            placeholder="Your name"
+            placeholder={form.yourName}
             className={fieldClass}
           />
           {errors.name && <p id="booking-name-error" className={errorClass}>{errors.name}</p>}
         </div>
 
         <div className="flex flex-col border-b border-black pb-4">
-          <label htmlFor="booking-email" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">Email</label>
+          <label htmlFor="booking-email" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">{form.email}</label>
           <input
             id="booking-email"
             name="email"
@@ -201,7 +209,7 @@ export default function BookingForm({
         </div>
 
         <div className="flex flex-col border-b border-black pb-4">
-          <label htmlFor="booking-phone" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">Phone</label>
+          <label htmlFor="booking-phone" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">{form.phone}</label>
           <input
             id="booking-phone"
             name="phone"
@@ -220,7 +228,7 @@ export default function BookingForm({
         <div className="flex flex-col">
           <DatePicker
             id="booking-checkIn"
-            label="Check-in"
+            label={form.checkIn}
             invalid={Boolean(errors.checkIn)}
             describedBy={errors.checkIn ? "booking-checkIn-error" : undefined}
             value={checkIn}
@@ -237,7 +245,7 @@ export default function BookingForm({
         <div className="flex flex-col">
           <DatePicker
             id="booking-checkOut"
-            label="Check-out"
+            label={form.checkOut}
             invalid={Boolean(errors.checkOut)}
             describedBy={errors.checkOut ? "booking-checkOut-error" : undefined}
             value={checkOut}
@@ -249,13 +257,13 @@ export default function BookingForm({
         </div>
 
         <div className="flex flex-col border-b border-black pb-4">
-          <label htmlFor="booking-message" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">Message (optional)</label>
+          <label htmlFor="booking-message" className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-2">{form.messageOptional}</label>
           <textarea
             id="booking-message"
             name="message"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Special requests, arrival time..."
+            placeholder={t.messagePlaceholder}
             rows={3}
             className={`${fieldClass} resize-none normal-case`}
           />
@@ -275,12 +283,16 @@ export default function BookingForm({
             className="mt-0.5 w-4 h-4 shrink-0 accent-black cursor-pointer"
           />
           <span className="text-[10px] font-bold uppercase tracking-[1.5px] leading-[1.7] text-black/70">
-            {brandSafe(CONTACT_CONSENT_TEXT.replace(" and I have read the Privacy Policy.", ""))}{" "}
-            and I have read the{" "}
-            <Link href="/privacy" target="_blank" className="border-b border-black text-black hover:opacity-50 transition-opacity">
-              Privacy Policy
+            {brandSafe(consentText.lead)} {consentText.and}{" "}
+            <Link
+              href="/privacy"
+              target="_blank"
+              hrefLang={locale === "en" ? undefined : "en"}
+              className="border-b border-black text-black hover:opacity-50 transition-opacity"
+            >
+              {consentText.link}
             </Link>
-            .
+            {consentText.after}
           </span>
         </label>
         {errors.consent && <p id="booking-consent-error" className={errorClass}>{errors.consent}</p>}
@@ -313,7 +325,7 @@ export default function BookingForm({
         disabled={submitting}
         className="w-full bg-black text-white text-[10px] font-bold uppercase tracking-[3px] py-6 hover:bg-black/80 transition-colors disabled:opacity-40"
       >
-        {submitting ? "Sending your request" : "Request this stay"}
+        {submitting ? form.sending : t.submit}
       </button>
     </form>
   );

@@ -9,6 +9,8 @@ import { executeTool, PLANNER_TOOLS, toolLabel, type ToolOutcome } from "./tools
 import { appendMessage, type StoredMessage } from "./session.ts";
 import { AI_GATEWAY_BASE_URL, plannerModel, type PlannerModel } from "./model.ts";
 import { geminiRound } from "./gemini.ts";
+import { PLANNER_ERRORS, type PlannerErrorCode } from "../i18n/text/planner.ts";
+import type { Locale } from "../i18n/locales.ts";
 
 /** Guardrails for one guest turn. */
 export const LIMITS = {
@@ -34,6 +36,8 @@ export type RunTurnInput = {
   guestMessage: string;
   /** What the guest removed from the latest plan's cards since their last message. */
   removed?: RemovedItems;
+  /** The site the guest is on: "fr" asks for French replies and French experience titles. */
+  locale?: Locale;
   destinations: Destination[];
   send: (event: PlannerEvent) => void;
   signal: AbortSignal;
@@ -271,10 +275,14 @@ async function runTurn(input: RunTurnInput, usage: UsageByModel): Promise<void> 
   // Everything the tools returned so far; the guest's message adds nothing to it.
   const ledger = ledgerFromMessages(input.history);
   const removedNote = removedItemsNote(input.removed, ledger);
+  const locale = input.locale ?? "en";
+  /** An error event in the guest's language, with its code for the browser. */
+  const fail = (code: PlannerErrorCode, retryable: boolean) =>
+    send({ type: "error", code, message: PLANNER_ERRORS[locale][code], retryable });
   const guestTurn: StoredMessage = {
     role: "user",
     content: [
-      { type: "text", text: turnContext(now) },
+      { type: "text", text: turnContext(now, locale) },
       ...(removedNote ? [{ type: "text" as const, text: removedNote }] : []),
       { type: "text", text: input.guestMessage },
     ],
@@ -290,13 +298,7 @@ async function runTurn(input: RunTurnInput, usage: UsageByModel): Promise<void> 
       reply = await active.round(messages, signal, (delta) => send({ type: "text", delta }));
     } catch (err) {
       if (signal.aborted) {
-        send({
-          type: "error",
-          message: deadline.aborted
-            ? "This is taking longer than it should. Please try again, perhaps with one destination at a time."
-            : "Stopped.",
-          retryable: true,
-        });
+        fail(deadline.aborted ? "slow" : "stopped", true);
         return;
       }
       // The same round again, on the backup.
@@ -326,13 +328,13 @@ async function runTurn(input: RunTurnInput, usage: UsageByModel): Promise<void> 
     await append(sessionId, { role: "assistant", content: reply.content, toolCalls: toolUses.length });
 
     if (reply.stopReason === "refusal") {
-      send({ type: "error", message: "I'm not able to help with that request. Please try describing your trip differently.", retryable: false });
+      fail("refusal", false);
       return;
     }
     if (reply.stopReason === "pause_turn") continue;
     if (toolUses.length === 0) {
       if (reply.stopReason === "max_tokens") {
-        send({ type: "error", message: "The reply was cut short. Please try again.", retryable: true });
+        fail("cut_short", true);
       }
       return;
     }
@@ -355,7 +357,7 @@ async function runTurn(input: RunTurnInput, usage: UsageByModel): Promise<void> 
           };
         }
         send({ type: "tool", name: use.name, label, status: "running" });
-        const outcome = await executeTool(use.name, use.input, { ledger, today, env });
+        const outcome = await executeTool(use.name, use.input, { ledger, today, env, locale });
         if (outcome.inputError) {
           // The model's own slip, fixed on the next round: not a search the
           // guest needs to see, and not one that counts.
@@ -386,14 +388,10 @@ async function runTurn(input: RunTurnInput, usage: UsageByModel): Promise<void> 
     }
 
     if (signal.aborted) {
-      send({ type: "error", message: "This is taking longer than it should. Please try again.", retryable: true });
+      fail("slow_round", true);
       return;
     }
   }
 
-  send({
-    type: "error",
-    message: "I could not finish this plan in one go. Try asking for one part of the trip at a time.",
-    retryable: true,
-  });
+  fail("unfinished", true);
 }

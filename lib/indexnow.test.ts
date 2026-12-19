@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  urlsUnder,
   filterSiteUrls,
   indexNowKey,
   INDEXNOW_ENDPOINT,
@@ -122,7 +123,7 @@ test("submitToIndexNow sends nothing when no URL qualifies, and survives network
   assert.deepEqual(res.batches, [{ urls: 1, status: 0, ok: false, body: "network down" }]);
 });
 
-test("pageUrlsFor gives a published row's page and its list, nothing for drafts", () => {
+test("pageUrlsFor gives a published row's page and its list, nothing for drafts; stays in both languages", () => {
   assert.deepEqual(
     pageUrlsFor("blog_posts", [
       { slug: "sidi-bou-said", published: true },
@@ -133,10 +134,14 @@ test("pageUrlsFor gives a published row's page and its list, nothing for drafts"
   assert.deepEqual(pageUrlsFor("properties", [{ slug: "villa-x", published: true }]), [
     "https://www.hightunis.com/listings/villa-x",
     "https://www.hightunis.com/listings",
+    "https://www.hightunis.com/fr/listings/villa-x",
+    "https://www.hightunis.com/fr/listings",
   ]);
   assert.deepEqual(pageUrlsFor("hotels", [{ slug: "dar-el-jeld" }]), [
     "https://www.hightunis.com/listings/dar-el-jeld",
     "https://www.hightunis.com/listings",
+    "https://www.hightunis.com/fr/listings/dar-el-jeld",
+    "https://www.hightunis.com/fr/listings",
   ]);
   assert.deepEqual(pageUrlsFor("blog_posts", [{ slug: "draft", published: false }]), []);
   assert.deepEqual(pageUrlsFor("inquiries", [{ slug: "x" }]), []);
@@ -167,4 +172,21 @@ test("notifyIndexNow only sends from the production deployment", async () => {
     if (prev === undefined) delete process.env.VERCEL_ENV;
     else process.env.VERCEL_ENV = prev;
   }
+});
+
+test("urlsUnder keeps a path and what lies under it, nothing that only starts the same", () => {
+  const urls = [
+    "https://www.hightunis.com/",
+    "https://www.hightunis.com/fr",
+    "https://www.hightunis.com/fr/listings/dar-el-jeld",
+    "https://www.hightunis.com/frontier",
+    "https://www.hightunis.com/listings/fr",
+    "not a url",
+  ];
+  assert.deepEqual(urlsUnder(urls, "/fr"), [
+    "https://www.hightunis.com/fr",
+    "https://www.hightunis.com/fr/listings/dar-el-jeld",
+  ]);
+  assert.deepEqual(urlsUnder(urls, "fr/"), urlsUnder(urls, "/fr"));
+  assert.equal(urlsUnder(urls, "/").length, 5);
 });

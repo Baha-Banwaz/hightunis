@@ -4,19 +4,21 @@ import { brandSafe } from "@/app/components/Brand";
 import StayMiniCard from "@/app/components/StayMiniCard";
 import type { StayCardItem } from "@/lib/hotels/queries";
 import { stayLinksIn, type GuideBodyBlock, type GuideSpan } from "@/lib/guides/region-guides";
+import { localePath, type Locale } from "@/lib/i18n/locales";
+import { GUIDES_TEXT } from "@/lib/i18n/text/guides";
 
 // A guide's text, block by block, in the journal's editorial style. Links to
-// our own pages are site links; under each list of stays, small cards of
-// those stays.
+// our own pages are site links (to the French page on /fr, when there is
+// one); under each list of stays, small cards of those stays.
 
 const LINK = "text-black border-b border-black hover:opacity-50 transition-opacity";
 export const TEXT = "text-lg md:text-xl font-medium leading-[1.7] text-black/80";
 
-export function Spans({ spans }: { spans: GuideSpan[] }) {
+export function Spans({ spans, locale = "en" }: { spans: GuideSpan[]; locale?: Locale }) {
   return spans.map((s, i) =>
     s.href ? (
       s.href.startsWith("/") ? (
-        <Link key={i} href={s.href} className={`${LINK} font-bold`}>
+        <Link key={i} href={localePath(locale, s.href)} className={`${LINK} font-bold`}>
           {brandSafe(s.text)}
         </Link>
       ) : (
@@ -34,7 +36,7 @@ export function Spans({ spans }: { spans: GuideSpan[] }) {
   );
 }
 
-function Table({ head, rows, label }: { head: GuideSpan[][]; rows: GuideSpan[][][]; label: string }) {
+function Table({ head, rows, label, locale }: { head: GuideSpan[][]; rows: GuideSpan[][][]; label: string; locale: Locale }) {
   return (
     // Scrolls sideways on a phone rather than squeezing five columns; it can
     // take focus so a keyboard can scroll it too.
@@ -44,7 +46,7 @@ function Table({ head, rows, label }: { head: GuideSpan[][]; rows: GuideSpan[][]
           <tr className="border-b-2 border-black">
             {head.map((cell, i) => (
               <th key={i} scope="col" className="py-3 pr-6 text-[10px] font-bold uppercase tracking-[2px] text-black/60 align-bottom">
-                <Spans spans={cell} />
+                <Spans spans={cell} locale={locale} />
               </th>
             ))}
           </tr>
@@ -55,11 +57,11 @@ function Table({ head, rows, label }: { head: GuideSpan[][]; rows: GuideSpan[][]
               {row.map((cell, c) =>
                 c === 0 ? (
                   <th key={c} scope="row" className="w-36 md:w-44 py-4 pr-6 align-top text-base font-black uppercase tracking-tight text-black">
-                    <Spans spans={cell} />
+                    <Spans spans={cell} locale={locale} />
                   </th>
                 ) : (
                   <td key={c} className="py-4 pr-6 align-top text-base font-medium leading-[1.5] text-black/80">
-                    <Spans spans={cell} />
+                    <Spans spans={cell} locale={locale} />
                   </td>
                 ),
               )}
@@ -82,7 +84,15 @@ function sectionNames(blocks: GuideBodyBlock[]): string[] {
   return names;
 }
 
-export default function GuideBody({ blocks, stays }: { blocks: GuideBodyBlock[]; stays: Map<string, StayCardItem> }) {
+export default function GuideBody({
+  blocks,
+  stays,
+  locale = "en",
+}: {
+  blocks: GuideBodyBlock[];
+  stays: Map<string, StayCardItem>;
+  locale?: Locale;
+}) {
   const sections = sectionNames(blocks);
   return blocks.map((b, i) => {
     if (b.type === "h2") {
@@ -99,7 +109,7 @@ export default function GuideBody({ blocks, stays }: { blocks: GuideBodyBlock[];
         </h3>
       );
     }
-    if (b.type === "table") return <Table key={i} head={b.head} rows={b.rows} label={sections[i] || "Comparison"} />;
+    if (b.type === "table") return <Table key={i} head={b.head} rows={b.rows} label={sections[i] || GUIDES_TEXT[locale].comparison} locale={locale} />;
     if (b.type === "ul") {
       const cards = stayLinksIn(b.items).flatMap((l) => (stays.has(l.slug) ? [stays.get(l.slug)!] : []));
       return (
@@ -107,14 +117,14 @@ export default function GuideBody({ blocks, stays }: { blocks: GuideBodyBlock[];
           <ul className={`${TEXT} list-disc pl-6 flex flex-col gap-4 my-8 marker:text-black/40`}>
             {b.items.map((item, j) => (
               <li key={j}>
-                <Spans spans={item} />
+                <Spans spans={item} locale={locale} />
               </li>
             ))}
           </ul>
           {cards.length > 0 && (
             <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-8 my-10">
               {cards.map((stay) => (
-                <StayMiniCard key={stay.slug} stay={stay} />
+                <StayMiniCard key={stay.slug} stay={stay} locale={locale} />
               ))}
             </div>
           )}
@@ -123,7 +133,7 @@ export default function GuideBody({ blocks, stays }: { blocks: GuideBodyBlock[];
     }
     return (
       <p key={i} className={`${TEXT} my-6`}>
-        <Spans spans={b.spans} />
+        <Spans spans={b.spans} locale={locale} />
       </p>
     );
   });

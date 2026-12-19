@@ -4,12 +4,15 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import { isNuiteePhoto } from "@/app/components/remoteImage";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { GALLERY_TEXT } from "@/lib/i18n/text/stay";
 
 // Catalog rhythm: images take different frames like a printed lookbook
 const ASPECTS = ["4 / 3", "3 / 4", "16 / 10", "1 / 1", "4 / 5"];
 
 /** `alts`: one alt text per image (lib/hotels/seo.ts photoAlts); else "<name>: photo N". */
 export default function PropertyGallery({ images, name, alts }: { images: string[]; name: string; alts?: string[] }) {
+  const text = GALLERY_TEXT[useLocale()];
   const trackRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const drag = useRef({ active: false, startX: 0, scrollLeft: 0, moved: false });
@@ -82,7 +85,7 @@ export default function PropertyGallery({ images, name, alts }: { images: string
           >
             <Image
               src={src}
-              alt={alts?.[i] || `${name}: photo ${i + 1}`}
+              alt={alts?.[i] || text.photo(name, i + 1)}
               fill
               sizes="(max-width: 768px) 90vw, 70vw"
               className="object-cover pointer-events-none"
@@ -101,14 +104,14 @@ export default function PropertyGallery({ images, name, alts }: { images: string
       {count > 1 && (
         <div className="flex items-center justify-between mt-6">
           <span className="text-[10px] font-bold uppercase tracking-[3px] text-black/60">
-            {`Drag or use the arrows — ${String(index + 1).padStart(2, "0")} of ${String(count).padStart(2, "0")}`}
+            {text.hint(String(index + 1).padStart(2, "0"), String(count).padStart(2, "0"))}
           </span>
           <div className="flex gap-3">
             <button
               type="button"
               onClick={() => scrollToItem(index - 1)}
               disabled={index === 0}
-              aria-label="Previous photo"
+              aria-label={text.previous}
               className="w-14 h-14 flex items-center justify-center border-2 border-black hover:bg-black hover:text-white transition-colors disabled:opacity-20 disabled:hover:bg-transparent disabled:hover:text-black"
             >
               <ArrowLeft size={18} />
@@ -117,7 +120,7 @@ export default function PropertyGallery({ images, name, alts }: { images: string
               type="button"
               onClick={() => scrollToItem(index + 1)}
               disabled={index === count - 1}
-              aria-label="Next photo"
+              aria-label={text.next}
               className="w-14 h-14 flex items-center justify-center border-2 border-black hover:bg-black hover:text-white transition-colors disabled:opacity-20 disabled:hover:bg-transparent disabled:hover:text-black"
             >
               <ArrowRight size={18} />

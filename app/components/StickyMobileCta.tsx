@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { usePlanner } from "@/app/components/planner/PlannerProvider";
+import { useLocale } from "./LocaleProvider";
+import { STICKY_CTA_TEXT } from "@/lib/i18n/text/shell";
 
 const DISMISS_KEY = "ht-cta-dismissed";
 // Far enough down that it never competes with the hero, close enough that it
@@ -12,7 +14,7 @@ const SHOW_AFTER_PX = 700;
 
 // Pages where it would be noise: the enquiry form is already the whole page,
 // and on the confirmation the request has just been sent.
-const HIDDEN_ON = ["/contact", "/thank-you"];
+const HIDDEN_ON = ["/contact", "/thank-you", "/fr/contact", "/fr/merci"];
 
 /**
  * A single quiet line at the bottom of the screen on phones, offering the one
@@ -22,6 +24,7 @@ const HIDDEN_ON = ["/contact", "/thank-you"];
  */
 export default function StickyMobileCta() {
   const pathname = usePathname();
+  const text = STICKY_CTA_TEXT[useLocale()];
   const { open, hasSession } = usePlanner();
   const [visible, setVisible] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -80,13 +83,13 @@ export default function StickyMobileCta() {
           aria-haspopup="dialog"
           className="flex-1 flex items-center justify-center px-5 text-[11px] font-bold uppercase tracking-[2px]"
         >
-          ✦ Plan your trip
+          {text.plan}
         </button>
         <button
           type="button"
           onClick={dismiss}
           tabIndex={visible ? undefined : -1}
-          aria-label="Hide this bar"
+          aria-label={text.hide}
           className="w-16 shrink-0 flex items-center justify-center border-l-2 border-white/20"
         >
           <X size={18} aria-hidden="true" />

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, X, Check } from "lucide-react";
 import ImageField, { UploadButton } from "../../components/ImageField";
+import { FrenchChip, FrenchDialog } from "../../components/FrenchEditor";
+import type { FrStatus } from "@/lib/i18n/french-editor";
 
 interface Property {
   id: string;
@@ -24,6 +26,8 @@ interface Property {
   /** The page's own title and meta description; empty: generated from the fields above. */
   seo_title: string | null;
   seo_description: string | null;
+  /** The French text's state (supabase-phase15-french.sql). */
+  fr_status?: FrStatus | null;
 }
 
 const CATEGORIES = ["Villas", "Hotels", "Yachts", "Restaurants"];
@@ -56,6 +60,8 @@ export default function AdminProperties() {
   const [amenitiesInput, setAmenitiesInput] = useState("");
   const [galleryInput, setGalleryInput] = useState("");
   const [saving, setSaving] = useState(false);
+  // The estate whose French is open.
+  const [french, setFrench] = useState<Property | null>(null);
 
 
   const fetchProperties = async () => {
@@ -201,7 +207,10 @@ export default function AdminProperties() {
               {properties.map((p) => (
                 <tr key={p.id} className="border-b border-black/5 hover:bg-black/[0.02] transition-colors">
                   <td className="px-6 py-4 text-sm text-black/40 font-bold">{p.order}</td>
-                  <td className="px-6 py-4 text-sm font-bold text-black">{p.name}</td>
+                  <td className="px-6 py-4 text-sm font-bold text-black">
+                    <div>{p.name}</div>
+                    <FrenchChip status={p.fr_status} label={p.name} onClick={() => setFrench(p)} />
+                  </td>
                   <td className="px-6 py-4">
                     <span className="text-[10px] font-bold uppercase tracking-[2px] bg-black/5 px-3 py-1">
                       {p.category}
@@ -250,6 +259,16 @@ export default function AdminProperties() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {french && (
+        <FrenchDialog
+          entity="estate"
+          itemKey={french.id}
+          title={french.name}
+          onClose={() => setFrench(null)}
+          onSaved={(fr_status) => setProperties((all) => all.map((x) => (x.id === french.id ? { ...x, fr_status } : x)))}
+        />
       )}
 
       {/* Modal Form */}

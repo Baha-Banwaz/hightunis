@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import { ERROR_TEXT } from "@/lib/i18n/text/shell";
+import { localePath, type Locale } from "@/lib/i18n/locales";
 
-// Catches render errors below the root layout. A separate global-error.tsx
-// handles failures in the root layout itself, which this cannot reach.
+// Catches render errors below a root layout. global-error.tsx handles
+// failures in a root layout itself, which this cannot reach.
 
-export default function Error({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+export type ErrorProps = { error: Error & { digest?: string }; reset: () => void };
+
+export function ErrorView({ error, reset, locale }: ErrorProps & { locale: Locale }) {
+  const text = ERROR_TEXT[locale];
   useEffect(() => {
     // The digest is the only handle on the server-side stack, which is
     // deliberately not sent to the browser. Logged so it can be correlated.
@@ -22,17 +21,14 @@ export default function Error({
   return (
     <div className="bg-white text-black min-h-screen flex flex-col">
       <div className="flex-grow max-w-[1600px] w-full mx-auto px-6 lg:px-12 pt-32 pb-24">
-        <p className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-8">Error 500</p>
-        <h1 className="text-6xl md:text-9xl font-black uppercase tracking-tighter leading-none border-b-2 border-black pb-8 mb-10">
-          Something Broke
+        <p className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-8">{text.eyebrow}</p>
+        <h1 className="text-title-xl font-black uppercase tracking-tighter leading-none border-b-2 border-black pb-8 mb-10">
+          {text.heading}
         </h1>
-        <p className="text-xl md:text-2xl font-medium tracking-tight max-w-2xl mb-6">
-          This one is on us, not on you. The page failed to load. Trying again often works,
-          because most of these are momentary.
-        </p>
+        <p className="text-xl md:text-2xl font-medium tracking-tight max-w-2xl mb-6">{text.body}</p>
         {error.digest && (
           <p className="text-[10px] font-bold uppercase tracking-[3px] text-black/60 mb-16">
-            Reference {error.digest}
+            {text.reference} {error.digest}
           </p>
         )}
 
@@ -42,19 +38,19 @@ export default function Error({
             onClick={reset}
             className="bg-black text-white px-10 py-5 text-xs font-bold uppercase tracking-[3px] hover:bg-black/80 transition-colors"
           >
-            Reload this page
+            {text.reload}
           </button>
           <Link
-            href="/"
+            href={localePath(locale, "/")}
             className="border-2 border-black px-10 py-5 text-xs font-bold uppercase tracking-[3px] hover:bg-black hover:text-white transition-colors"
           >
-            Go to the home page
+            {text.home}
           </Link>
           <Link
-            href="/contact"
+            href={localePath(locale, "/contact")}
             className="border-2 border-black px-10 py-5 text-xs font-bold uppercase tracking-[3px] hover:bg-black hover:text-white transition-colors"
           >
-            Tell the concierge
+            {text.concierge}
           </Link>
         </div>
       </div>

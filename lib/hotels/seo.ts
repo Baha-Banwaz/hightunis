@@ -59,11 +59,11 @@ const TYPE_NOUNS: Record<number, string> = {
   250: "private holiday home",
   207: "residence",
 };
-const TENTS = new Set([224, 273]);
+export const TENTS: ReadonlySet<number> = new Set([224, 273]);
 /** Governorates in the Sahara: a tent camp there is a desert camp. */
 const SAHARA = new Set(["kebili", "tozeur", "tataouine"]);
 
-const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+export const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
 const has = (facilities: readonly string[], re: RegExp) => facilities.some((f) => re.test(f.trim()));
 
@@ -159,7 +159,7 @@ export function stayNoun(stay: Pick<SeoStay, "kind" | "hotel_type_id" | "name" |
 }
 
 /** Whole stars 1 to 5, for hotels, resorts and aparthotels only. */
-function starCount(stay: Pick<SeoStay, "kind" | "stars">): number | null {
+export function starCount(stay: Pick<SeoStay, "kind" | "stars">): number | null {
   const n = Number(stay.stars);
   return stay.kind === "hotel" && Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
 }
@@ -167,11 +167,11 @@ function starCount(stay: Pick<SeoStay, "kind" | "stars">): number | null {
 const article = (phrase: string) => (/^[aeiou]/i.test(phrase) ? "an" : "a");
 
 /** "Gammarth": the town, else the governorate. */
-function town(stay: Pick<SeoStay, "city" | "governorate">): string {
+export function town(stay: Pick<SeoStay, "city" | "governorate">): string {
   return clean(stay.city) || governorateName(stay.governorate);
 }
 
-const fold = (s: string) =>
+export const fold = (s: string) =>
   s
     .toLowerCase()
     .normalize("NFD")
@@ -188,7 +188,7 @@ const fold = (s: string) =>
  * - description: the places a description can name, best first.
  * - locality and region: the JSON-LD address.
  */
-function stayPlaces(stay: Pick<SeoStay, "name" | "city" | "governorate">): {
+export function stayPlaces(stay: Pick<SeoStay, "name" | "city" | "governorate">): {
   title: string[];
   description: string[];
   locality: string;
@@ -254,7 +254,7 @@ const SHORT_NOUNS: Record<string, string> = {
   "private residence": "residence",
 };
 
-function withBrand(title: string): string {
+export function withBrand(title: string): string {
   return /hightunis/i.test(title) ? title : `${title} | ${BRAND}`;
 }
 

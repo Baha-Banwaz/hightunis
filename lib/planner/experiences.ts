@@ -10,6 +10,7 @@ import type { Destination } from "./types.ts";
 import type { ExperienceItem } from "./ledger.ts";
 import { roundEur } from "./geo.ts";
 import { TtlCache } from "./ttl-cache.ts";
+import type { Locale } from "../i18n/locales.ts";
 
 export interface ExperienceProvider {
   readonly name: string;
@@ -124,13 +125,82 @@ function photoOf(product: Json): string | null {
 }
 
 /**
- * Parses /products/search: keeps day experiences in Tunisia, then ranks by
- * the guest's interests and a review-weighted rating.
+ * Interest words in both languages, for the French site: there Viator's
+ * titles are French, while the model may name the guest's interests in
+ * either language. Written without accents, as they are matched.
  */
-export function parseViatorProducts(json: unknown, destination: Destination, interests: string[], limit = TOP_N): ExperienceItem[] {
-  const words = interests
-    .flatMap((i) => i.toLowerCase().split(/[^a-z]+/))
-    .filter((w) => w.length > 3);
+const INTEREST_SYNONYMS: [string, string][] = [
+  ["camel", "dromadaire"],
+  ["camel", "chameau"],
+  ["food", "cuisine"],
+  ["food", "gastronomie"],
+  ["cooking", "cuisine"],
+  ["history", "histoire"],
+  ["historic", "historique"],
+  ["ruin", "ruine"],
+  ["roman", "romain"],
+  ["archaeology", "archeologie"],
+  ["museum", "musee"],
+  ["mosaic", "mosaique"],
+  ["market", "marche"],
+  ["beach", "plage"],
+  ["boat", "bateau"],
+  ["sailing", "voile"],
+  ["diving", "plongee"],
+  ["fishing", "peche"],
+  ["hiking", "randonnee"],
+  ["horse", "cheval"],
+  ["wine", "vignoble"],
+  ["pottery", "poterie"],
+  ["craft", "artisanat"],
+  ["photography", "photo"],
+  ["bird", "oiseau"],
+  ["wellness", "bien-etre"],
+  ["sunset", "coucher"],
+  ["family", "famille"],
+  ["kids", "enfants"],
+  ["adventure", "aventure"],
+];
+
+/** Lower case, accents dropped: "Désert" and "desert" read the same. */
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/** The words an interest list is matched on, at least four letters each. */
+export function interestWords(interests: string[], language: Locale = "en"): string[] {
+  if (language === "en") {
+    // As before the French site.
+    return interests.flatMap((i) => i.toLowerCase().split(/[^a-z]+/)).filter((w) => w.length > 3);
+  }
+  const words = new Set<string>();
+  for (const interest of interests) {
+    const own = fold(interest).split(/[^a-z-]+/).filter(Boolean);
+    for (const w of own) if (w.length > 3) words.add(w);
+    // A whole word of the interest, or its plural, brings its other-language word.
+    const padded = ` ${own.join(" ")} `;
+    const has = (w: string) => padded.includes(` ${w} `) || padded.includes(` ${w}s `);
+    for (const [en, fr] of INTEREST_SYNONYMS) {
+      if (has(en) || has(fr)) {
+        words.add(en);
+        words.add(fr);
+      }
+    }
+  }
+  return [...words];
+}
+
+/**
+ * Parses /products/search: keeps day experiences in Tunisia, then ranks by
+ * the guest's interests and a review-weighted rating. On the French site the
+ * titles are French, and interests match in either language.
+ */
+export function parseViatorProducts(
+  json: unknown,
+  destination: Destination,
+  interests: string[],
+  limit = TOP_N,
+  language: Locale = "en",
+): ExperienceItem[] {
+  const words = interestWords(interests, language);
   const allowed = new Set(VIATOR_TUNISIA_IDS);
   if (destination.viator_destination_id) allowed.add(destination.viator_destination_id);
 
@@ -149,7 +219,8 @@ export function parseViatorProducts(json: unknown, destination: Destination, int
       const reviews = obj(p.reviews);
       const rating = num(reviews?.combinedAverageRating);
       const count = num(reviews?.totalReviews);
-      const haystack = `${title} ${typeof p.description === "string" ? p.description : ""}`.toLowerCase();
+      const text = `${title} ${typeof p.description === "string" ? p.description : ""}`;
+      const haystack = language === "en" ? text.toLowerCase() : fold(text);
       const matches = words.filter((w) => haystack.includes(w)).length;
       const item: ExperienceItem = {
         kind: "experience",
@@ -263,19 +334,28 @@ export function parseViatorAvailability(json: unknown): PartyPrice {
   return { bookable: true, totalEur: roundEur(Math.min(...prices)) };
 }
 
-/** Product content changes rarely; age bands are read once a day per product. */
+/**
+ * Product content changes rarely; age bands are read once a day per product.
+ * Only the age bands are used, which are the same in every language, so the
+ * content is always asked for in English and one cache serves both sites.
+ */
 const productCache = new TtlCache<unknown>(24 * 60 * 60 * 1000, 300);
+
+/** What Viator is asked to write titles and descriptions in. */
+const ACCEPT_LANGUAGE: Record<Locale, string> = { en: "en-US", fr: "fr-FR" };
 
 export class ViatorProvider implements ExperienceProvider {
   readonly name = "viator";
   private readonly apiKey: string;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
+  private readonly language: Locale;
 
-  constructor(apiKey: string, timeoutMs = 8000, fetchImpl: typeof fetch = fetch) {
+  constructor(apiKey: string, timeoutMs = 8000, fetchImpl: typeof fetch = fetch, language: Locale = "en") {
     this.apiKey = apiKey;
     this.timeoutMs = timeoutMs;
     this.fetchImpl = fetchImpl;
+    this.language = language;
   }
 
   async search(destination: Destination, interests: string[], dates?: ExperienceDates) {
@@ -284,12 +364,12 @@ export class ViatorProvider implements ExperienceProvider {
     }
     const res = await this.fetchImpl(VIATOR_SEARCH_URL, {
       method: "POST",
-      headers: this.headers(),
+      headers: this.headers(this.language),
       body: JSON.stringify(viatorSearchBody(destination.viator_destination_id, dates)),
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) throw new Error(`Viator answered ${res.status}`);
-    const items = parseViatorProducts(await res.json(), destination, interests, experienceLimit(dates));
+    const items = parseViatorProducts(await res.json(), destination, interests, experienceLimit(dates), this.language);
     if (items.length === 0) {
       return {
         items,
@@ -301,11 +381,11 @@ export class ViatorProvider implements ExperienceProvider {
     return { items };
   }
 
-  private headers() {
+  private headers(language: Locale = "en") {
     return {
       "exp-api-key": this.apiKey,
       Accept: "application/json;version=2.0",
-      "Accept-Language": "en-US",
+      "Accept-Language": ACCEPT_LANGUAGE[language],
       "Content-Type": "application/json",
     };
   }
@@ -348,7 +428,7 @@ export class NoExperiencesProvider implements ExperienceProvider {
   }
 }
 
-export function experienceProviderFromEnv(env: { VIATOR_API_KEY?: string }): ExperienceProvider {
+export function experienceProviderFromEnv(env: { VIATOR_API_KEY?: string }, language: Locale = "en"): ExperienceProvider {
   const key = env.VIATOR_API_KEY?.trim();
-  return key ? new ViatorProvider(key) : new NoExperiencesProvider();
+  return key ? new ViatorProvider(key, undefined, undefined, language) : new NoExperiencesProvider();
 }

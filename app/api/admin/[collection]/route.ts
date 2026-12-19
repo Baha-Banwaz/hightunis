@@ -1,7 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { cookies } from "next/headers";
-import { revalidatePath } from "next/cache";
-import { BLOG_POST_PAGES, STAY_PAGES } from "@/lib/page-paths";
+import { refreshAboutPages, refreshBlogPages, refreshServicePages, refreshStayPages } from "@/lib/page-refresh";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin-session";
 import { parseAdminPayload, inquiryFilterSchema } from "@/lib/validation";
@@ -358,25 +357,21 @@ function pingSearchEngines(collection: string, rows: Record<string, unknown>[] |
   if (urls.length) after(() => notifyIndexNow(urls));
 }
 
-// Refresh the ISR-cached public pages that render this collection
+// Refresh the ISR-cached public pages that render this collection, in both languages
 function revalidateCollection(collection: string) {
   switch (collection) {
     case "properties":
-      revalidatePath("/");
-      revalidatePath("/listings");
-      revalidatePath(STAY_PAGES, "page");
+      refreshStayPages();
       break;
     case "services":
-      revalidatePath("/services");
-      revalidatePath("/");
+      refreshServicePages();
       break;
     case "team":
     case "testimonials":
-      revalidatePath("/about");
+      refreshAboutPages();
       break;
     case "blog_posts":
-      revalidatePath("/blog");
-      revalidatePath(BLOG_POST_PAGES, "page");
+      refreshBlogPages();
       break;
   }
 }

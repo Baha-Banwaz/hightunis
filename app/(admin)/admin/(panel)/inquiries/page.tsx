@@ -24,6 +24,8 @@ interface Inquiry {
   cancelled_at?: string | null;
   amount_cents?: number | null;
   currency?: string | null;
+  /** Which site it was sent from (supabase-phase15-french.sql); absent before that SQL. */
+  locale?: "en" | "fr" | null;
   created_at: string;
 }
 
@@ -369,6 +371,9 @@ function InquiriesView() {
                   <div className="flex items-center gap-3 mb-2">
                     <h3 className="text-lg font-black tracking-tighter uppercase">{inq.name}</h3>
                     <StatusChip status={inq.status} />
+                    {inq.locale === "fr" && (
+                      <MetaChip title="Sent from the French site: reply in French">FR</MetaChip>
+                    )}
                     {propertyName(inq.property_id) && (
                       <MetaChip>{propertyName(inq.property_id)}</MetaChip>
                     )}

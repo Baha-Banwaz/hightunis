@@ -6,6 +6,8 @@ import { motion, transform, useScroll, useTransform } from "framer-motion";
 import PartnerLogos from "@/app/components/PartnerLogos";
 import HeroPlannerBar, { TURN_EASE, TURN_END, TURN_START } from "./HeroPlannerBar";
 import { BAR_BOX, HERO_IMAGE, HERO_STACK, WORDMARK } from "@/app/components/heroLayout";
+import { useLocale } from "@/app/components/LocaleProvider";
+import { HERO_TEXT } from "@/lib/i18n/text/hero";
 
 // Function form, for the reason given in HeroPlannerBar: a range-mapped
 // value from useScroll can be handed to a native ScrollTimeline that does
@@ -15,6 +17,7 @@ const toWordmarkColor = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 
 const toVeil = transform([TURN_START, TURN_END], ["rgba(255, 255, 255, 0)", "rgba(255, 255, 255, 1)"], { ease: TURN_EASE });
 
 export default function HomeHero() {
+  const text = HERO_TEXT[useLocale()];
   const containerRef = useRef(null);
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -39,7 +42,7 @@ export default function HomeHero() {
           >
             <Image
               src={HERO_IMAGE.src}
-              alt="Whitewashed houses with blue doors above the Gulf of Tunis at dusk, seen from Sidi Bou Said"
+              alt={text.photoAlt}
               fill
               sizes={HERO_IMAGE.sizes}
               // A tiny blurred copy, inlined, until the photo is in.
@@ -84,10 +87,10 @@ export default function HomeHero() {
               className="absolute inset-x-0 bottom-8 md:bottom-12 flex w-full justify-between items-end px-8 md:px-[4.5rem]"
             >
               <p className="hero-fade [--d:1.3s] text-white text-xs md:text-sm font-bold tracking-widest uppercase max-w-xs text-left">
-                The absolute pinnacle of luxury living & experiences.
+                {text.tagline}
               </p>
               <div className="hero-fade [--d:1.3s] hidden md:block text-white text-xs font-bold tracking-widest uppercase">
-                Scroll to discover
+                {text.scroll}
               </div>
             </motion.div>
           </motion.div>
@@ -104,7 +107,7 @@ export default function HomeHero() {
           The photo finishes fading to white at 0.3 x 180vh = 54vh, and the
           AI planner bar then holds on a clean white screen for the rest of
           the pinned stretch before the partner logos come up. */}
-      <PartnerLogos />
+      <PartnerLogos label={text.partners} />
     </>
   );
 }

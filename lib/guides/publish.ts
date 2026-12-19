@@ -1,22 +1,22 @@
-// After the guides change: rebuild their pages (and the sitemap and
-// /listings, which link them), and tell IndexNow after the response
+// After the guides change: rebuild their pages in both languages (and the
+// sitemap and the stay lists, which link them), and tell IndexNow after the response
 // (production only).
 
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { INDEXNOW_HOST, notifyIndexNow } from "../indexnow.ts";
-import { GUIDE_PAGES } from "../page-paths.ts";
+import { refreshGuidePagesBoth } from "../page-refresh.ts";
 import { guidePageUrls } from "./region-guides.ts";
 import { seedRegionGuides, type RegionGuideSeedResult } from "./seed.ts";
 
 const SITE = `https://${INDEXNOW_HOST}`;
 
-export function refreshGuidePages(changedSlugs: readonly string[]): void {
-  revalidatePath("/guides");
-  revalidatePath(GUIDE_PAGES, "page");
-  revalidatePath("/listings");
-  revalidatePath("/sitemap.xml");
-  const urls = guidePageUrls(SITE, changedSlugs);
+/**
+ * frenchSlugs: the changed guides that have their French text, whose French
+ * pages are indexed and so worth telling IndexNow about.
+ */
+export function refreshGuidePages(changedSlugs: readonly string[], frenchSlugs: readonly string[] = []): void {
+  refreshGuidePagesBoth();
+  const urls = guidePageUrls(SITE, changedSlugs, frenchSlugs);
   if (urls.length) after(() => notifyIndexNow(urls));
 }
 
