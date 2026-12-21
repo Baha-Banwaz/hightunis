@@ -110,7 +110,7 @@ export const THANK_YOU_TEXT = bilingual(
     eyebrow: "Request received",
     heading: "Thank You",
     lead:
-      "Your request is with the concierge. A person reads every one, so the reply comes from someone who can actually answer it rather than an automated acknowledgement.",
+      "Your request is with the concierge. A person reads every one, so the reply comes from someone who can actually answer it.",
     nextTitle: "What happens next",
     nextBody:
       "We reply by email to confirm availability and the details of your stay. Nothing is booked and no payment is taken until you have that confirmation in writing.",
@@ -130,7 +130,7 @@ export const THANK_YOU_TEXT = bilingual(
     eyebrow: "Demande reçue",
     heading: "Merci",
     lead:
-      "Votre demande est entre les mains de la conciergerie. Chaque demande est lue par une personne : la réponse vient de quelqu'un qui peut vraiment y répondre, pas d'un accusé de réception automatique.",
+      "Votre demande est entre les mains de la conciergerie. Chaque demande est lue par une personne : la réponse vient de quelqu'un qui peut vraiment y répondre.",
     nextTitle: "La suite",
     nextBody:
       "Nous vous répondons par e-mail pour confirmer la disponibilité et les détails de votre séjour. Rien n'est réservé et aucun paiement n'est demandé tant que vous n'avez pas cette confirmation par écrit.",
