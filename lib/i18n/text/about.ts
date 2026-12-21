@@ -72,7 +72,7 @@ export const ABOUT_TEXT = bilingual(
       "Mais derrière les murs blanchis à la chaux de Sidi Bou Saïd, au cœur des palmeraies de Tozeur et dans les marinas de Bizerte, se cache un tout autre monde. Un monde d'une exclusivité sans compromis.",
     ],
     storyBrand:
-      " est la passerelle numérique vers ce monde. Nous sélectionnons des propriétés résidentielles, des hôtels de charme et des services de luxe sur mesure dans tout le pays, et nous sélectionnons avec soin ce que nous représentons.",
+      " est la passerelle numérique vers ce monde. Nous réunissons des propriétés résidentielles, des hôtels de charme et des services de luxe sur mesure dans tout le pays, et nous sélectionnons avec soin ce que nous représentons.",
     founded: "Fondée en",
     headquarters: "Siège",
     glanceHeading: " en bref",

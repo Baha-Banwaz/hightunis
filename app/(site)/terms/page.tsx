@@ -44,7 +44,7 @@ export default function TermsPage() {
 
       <Section heading="What this website does">
         <p>
-          It presents properties, yachts, hotels and restaurants, and lets you send an enquiry or a
+          It presents villas, hotels and other places to stay, and lets you send an enquiry or a
           booking request about one of them. That is the whole of it.
         </p>
         <List
