@@ -126,7 +126,7 @@ export const NOT_FOUND_TEXT = bilingual(
     heading: "Not Found",
     body: "That address does not exist, or the page behind it has moved. Everything below is still where it should be.",
     destinations: [
-      { href: "/listings", label: "The Collection", note: "Every villa, hotel, yacht and restaurant we represent." },
+      { href: "/listings", label: "The Collection", note: "Every villa and hotel we represent." },
       { href: "/services", label: "Agency", note: "Digital curation and brand identity for hospitality." },
       { href: "/blog", label: "Journal", note: "Guides and notes on Tunisia's luxury scene." },
       { href: "/contact", label: "Concierge", note: "Tell us what you are looking for." },
@@ -140,7 +140,7 @@ export const NOT_FOUND_TEXT = bilingual(
     heading: "Introuvable",
     body: "Cette adresse n'existe pas, ou la page a été déplacée. Tout ce qui suit est toujours à sa place.",
     destinations: [
-      { href: "/listings", label: "La Collection", note: "Chaque villa, hôtel, yacht et restaurant que nous représentons." },
+      { href: "/listings", label: "La Collection", note: "Chaque villa et chaque hôtel que nous représentons." },
       { href: "/services", label: "Agence", note: "Curation digitale et identité de marque pour l'hôtellerie." },
       { href: "/blog", label: "Journal", note: "Guides et notes sur le luxe en Tunisie (en anglais)." },
       { href: "/contact", label: "Conciergerie", note: "Dites-nous ce que vous recherchez." },

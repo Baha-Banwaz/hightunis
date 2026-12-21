@@ -19,7 +19,7 @@ export const LISTINGS_TEXT = bilingual(
       alt: "The Collection | HighTunis",
       eyebrow: "The Collection",
       title: "The Collection",
-      subtitle: "Villas, hotels, yachts and restaurants across Tunisia, from Sidi Bou Said to Port El Kantaoui.",
+      subtitle: "Villas and hotels across Tunisia, from Sidi Bou Said to Port El Kantaoui.",
     },
   },
   {
@@ -32,7 +32,7 @@ export const LISTINGS_TEXT = bilingual(
       alt: "La Collection | HighTunis",
       eyebrow: "La Collection",
       title: "La Collection",
-      subtitle: "Villas, hôtels, yachts et restaurants partout en Tunisie, de Sidi Bou Saïd à Port El Kantaoui.",
+      subtitle: "Villas et hôtels partout en Tunisie, de Sidi Bou Saïd à Port El Kantaoui.",
     },
   },
 );

@@ -18,7 +18,7 @@ export const HERO_TEXT = bilingual(
   {
     photoAlt:
       "Maisons blanchies à la chaux aux portes bleues au-dessus du golfe de Tunis au crépuscule, vues depuis Sidi Bou Saïd",
-    tagline: "Le summum du luxe, de l'art de vivre aux expériences.",
+    tagline: "Le summum de l'art de vivre et des expériences de luxe.",
     scroll: "Défilez pour découvrir",
     barTitle: "Planifiez votre voyage avec notre concierge IA",
     formLabel: "Planifiez votre voyage avec le concierge IA",
