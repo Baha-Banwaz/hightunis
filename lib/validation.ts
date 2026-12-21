@@ -192,6 +192,8 @@ export type PublicInquiry = z.infer<typeof publicInquirySchema>;
  */
 export const inquiryFilterSchema = z
   .object({
+    /** One enquiry: the "Open in Admin" link in the team email. */
+    id: z.uuid().optional(),
     status: z.enum(INQUIRY_STATUSES).optional(),
     propertyId: z.uuid().optional(),
     from: z.iso.date().optional(),

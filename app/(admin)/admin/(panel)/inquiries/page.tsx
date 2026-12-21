@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { StatusChip, MetaChip, allowedStatusOptions } from "../../components/StatusChip";
 import { isMissingAmount, isOverdue } from "@/lib/inquiry-status";
+import { emailStatusChip, type EmailStatus } from "@/lib/enquiry-email/status";
 import { centsToInput, formatMoney, inputToCents, SUPPORTED_CURRENCIES } from "@/lib/money";
 import { Inbox, Mail, Clock, Phone, CalendarDays, Pencil, X, Trash2 } from "lucide-react";
 import DatePicker from "@/app/components/DatePicker";
@@ -26,6 +27,10 @@ interface Inquiry {
   currency?: string | null;
   /** Which site it was sent from (supabase-phase15-french.sql); absent before that SQL. */
   locale?: "en" | "fr" | null;
+  /** How its two emails went (supabase-phase16-email.sql); absent before that SQL and on older enquiries. */
+  team_email_status?: EmailStatus | null;
+  guest_email_status?: EmailStatus | null;
+  email_error?: string | null;
   created_at: string;
 }
 
@@ -55,6 +60,8 @@ function InquiriesView() {
 
   // Filter state lives in the URL, so it survives a refresh, works with
   // back/forward, and a filtered view can be shared as a link.
+  // ?id= shows one enquiry: the "Open in Admin" link in the team email.
+  const fId = params.get("id") ?? "";
   const fStatusFilter = params.get("status") ?? "";
   const fPropertyFilter = params.get("propertyId") ?? "";
   const fFrom = params.get("from") ?? "";
@@ -64,6 +71,8 @@ function InquiriesView() {
 
   const setFilter = (key: string, value: string) => {
     const next = new URLSearchParams(params.toString());
+    // Choosing a filter leaves the single-enquiry view.
+    next.delete("id");
     if (value) next.set(key, value);
     else next.delete(key);
     router.replace(next.toString() ? `?${next}` : "?", { scroll: false });
@@ -96,11 +105,15 @@ function InquiriesView() {
 
   const fetch_ = async () => {
     const qs = new URLSearchParams();
-    if (fStatusFilter) qs.set("status", fStatusFilter);
-    if (fPropertyFilter) qs.set("propertyId", fPropertyFilter);
-    if (fFrom) qs.set("from", fFrom);
-    if (fTo) qs.set("to", fTo);
-    qs.set("dateField", fDateField);
+    if (fId) {
+      qs.set("id", fId);
+    } else {
+      if (fStatusFilter) qs.set("status", fStatusFilter);
+      if (fPropertyFilter) qs.set("propertyId", fPropertyFilter);
+      if (fFrom) qs.set("from", fFrom);
+      if (fTo) qs.set("to", fTo);
+      qs.set("dateField", fDateField);
+    }
 
     try {
       const [inqRes, propsRes] = await Promise.all([
@@ -112,6 +125,8 @@ function InquiriesView() {
         return;
       }
       if (inqRes.ok) setItems(await inqRes.json());
+      // A link to an enquiry that is not there (or a mangled id): show none.
+      else if (fId) setItems([]);
       if (propsRes.ok) {
         const data = await propsRes.json();
         setProperties(data.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name })));
@@ -124,7 +139,7 @@ function InquiriesView() {
 
   // Re-runs whenever a filter changes, because the server does the filtering.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { fetch_(); }, [fStatusFilter, fPropertyFilter, fFrom, fTo, fDateField]);
+  useEffect(() => { fetch_(); }, [fId, fStatusFilter, fPropertyFilter, fFrom, fTo, fDateField]);
 
   const propertyName = (id: string | null) =>
     properties.find((p) => p.id === id)?.name ?? null;
@@ -241,10 +256,21 @@ function InquiriesView() {
           <p className="text-sm text-black/40 font-semibold mt-1">
             {loading
               ? "Loading"
-              : `${items.length} ${items.length === 1 ? "inquiry" : "inquiries"}${
-                  hasFilters ? " matching these filters" : ""
-                }`}
+              : fId
+                ? "One enquiry, from its link"
+                : `${items.length} ${items.length === 1 ? "inquiry" : "inquiries"}${
+                    hasFilters ? " matching these filters" : ""
+                  }`}
           </p>
+          {fId && (
+            <button
+              type="button"
+              onClick={() => router.replace("?", { scroll: false })}
+              className="mt-3 px-5 py-2 text-[10px] font-bold uppercase tracking-[2px] border-2 border-black hover:bg-black hover:text-white transition-colors"
+            >
+              Show all inquiries
+            </button>
+          )}
         </div>
       </div>
 
@@ -359,7 +385,7 @@ function InquiriesView() {
         <div className="bg-white border border-black/20 p-16 text-center">
           <Inbox size={48} className="text-black/20 mx-auto mb-4" />
           <p className="text-sm text-black/40 font-bold uppercase tracking-widest">
-            {hasFilters ? "No inquiries match these filters" : "No inquiries yet"}
+            {fId ? "This inquiry was not found" : hasFilters ? "No inquiries match these filters" : "No inquiries yet"}
           </p>
         </div>
       ) : (
@@ -378,6 +404,7 @@ function InquiriesView() {
                       <MetaChip>{propertyName(inq.property_id)}</MetaChip>
                     )}
                     {inq.hotel_id && <MetaChip>Hotel</MetaChip>}
+                    <EmailChip inquiry={inq} />
                     {/* Derived, not stored: correct even if the cron never runs. */}
                     {isOverdue(inq) && (
                       <MetaChip tone="warn" title="Checked out but still marked booked">
@@ -442,6 +469,9 @@ function InquiriesView() {
                 </div>
               )}
               <p className="text-sm text-black/70 leading-relaxed whitespace-pre-line">{inq.message}</p>
+              {inq.email_error && (inq.team_email_status === "failed" || inq.guest_email_status === "failed") && (
+                <p className="mt-3 text-xs text-black/50 break-words">Email problem: {inq.email_error}</p>
+              )}
             </div>
           ))}
         </div>
@@ -567,6 +597,17 @@ function InquiriesView() {
         </div>
       )}
     </div>
+  );
+}
+
+/** How the team email and the guest's confirmation went; nothing for enquiries from before emails were stored. */
+function EmailChip({ inquiry }: { inquiry: Inquiry }) {
+  const chip = emailStatusChip(inquiry);
+  if (!chip) return null;
+  return (
+    <MetaChip tone={chip.tone} title={chip.title}>
+      <Mail size={10} aria-hidden /> {chip.label}
+    </MetaChip>
   );
 }
 

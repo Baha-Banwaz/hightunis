@@ -4,6 +4,8 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { formatZodError, publicInquirySchema } from "@/lib/validation";
 import { consentRecord } from "@/lib/consent";
 import { INQUIRY_ERRORS, type InquiryErrorCode } from "@/lib/i18n/text/inquiry";
+import { emailAfterResponse } from "@/lib/enquiry-email/send";
+import type { EnquiryDetails } from "@/lib/enquiry-email/messages";
 
 // Public write path for the contact form, the estate booking form and the
 // hotel pages' concierge request.
@@ -11,6 +13,10 @@ import { INQUIRY_ERRORS, type InquiryErrorCode } from "@/lib/i18n/text/inquiry";
 // The browser no longer talks to Supabase directly. Everything arrives here,
 // is validated with zod, and is written with the service role from a fixed
 // column list, so the client cannot set `status`, `id`, or any other column.
+//
+// Once the enquiry is saved, the team email and the guest's confirmation go
+// out after the response (lib/enquiry-email), so email never holds up or
+// breaks the form.
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +67,8 @@ export async function POST(req: Request) {
 
   // status is set here, never taken from the client.
   let row: Record<string, unknown>;
+  // What the two emails say about it.
+  let emailDetails: EnquiryDetails;
 
   if (input.kind === "contact") {
     row = {
@@ -74,6 +82,7 @@ export async function POST(req: Request) {
       ...consent,
       ...language,
     };
+    emailDetails = { kind: "contact", subject: input.type, message: input.message };
   } else if (input.kind === "hotel") {
     if (input.checkOut <= input.checkIn) {
       return failure("check_out", 400);
@@ -119,6 +128,16 @@ export async function POST(req: Request) {
       status: "new",
       ...consent,
       ...language,
+    };
+    emailDetails = {
+      kind: "hotel",
+      stayName: hotel.name,
+      partnerRef: hotel.liteapi_id ?? null,
+      checkIn: input.checkIn,
+      checkOut: input.checkOut,
+      adults: input.adults,
+      childrenAges: input.childrenAges,
+      message: input.message,
     };
   } else {
     if (input.checkOut <= input.checkIn) {
@@ -174,15 +193,26 @@ export async function POST(req: Request) {
       ...consent,
       ...language,
     };
+    emailDetails = { kind: "estate", stayName: property.name, checkIn: input.checkIn, checkOut: input.checkOut, message: input.message };
   }
 
-  const { error } = await supabaseAdmin.from("inquiries").insert([row]);
+  const { data: saved, error } = await supabaseAdmin.from("inquiries").insert([row]).select("id").single();
 
-  if (error) {
+  if (error || !saved) {
     // Logged server-side; the client gets nothing that describes the schema.
-    console.error("[inquiries] insert failed:", error.message);
+    console.error("[inquiries] insert failed:", error?.message);
     return failure("failed", 500);
   }
+
+  // After the response: the enquiry is saved whatever happens to the emails.
+  emailAfterResponse({
+    inquiryId: String(saved.id),
+    locale: input.locale,
+    name: input.name,
+    email: input.email,
+    phone: "phone" in input ? input.phone : null,
+    ...emailDetails,
+  });
 
   return NextResponse.json({ ok: true }, { status: 201 });
 }
