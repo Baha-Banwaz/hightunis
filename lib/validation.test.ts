@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_SCHEMAS, adminHotelPatchSchema, adminRegionGuideSchema, parseAdminPayload } from "./validation.ts";
+import { ADMIN_SCHEMAS, adminHotelPatchSchema, adminRegionGuideSchema, inquiryFilterSchema, parseAdminPayload } from "./validation.ts";
 
 // Run with: npm test   (node:test is built in - no test dependency)
 //
@@ -285,4 +285,11 @@ test("admin guide edit: every field required, slug kept to an address, FAQs in p
   const { faqs: _faqs, ...noFaqs } = ok;
   void _faqs;
   assert.ok(!adminRegionGuideSchema.safeParse(noFaqs).success, "faqs must be sent");
+});
+
+test("the inquiries filter takes one enquiry's id (the team email's Admin link), and only a real id", () => {
+  const id = "4b0c9a3e-1d2f-4c5b-9a8e-7f6d5c4b3a21";
+  assert.equal(inquiryFilterSchema.parse({ id }).id, id);
+  assert.equal(inquiryFilterSchema.safeParse({ id: "not-a-uuid" }).success, false);
+  assert.equal(inquiryFilterSchema.safeParse({ id: "1,2" }).success, false);
 });

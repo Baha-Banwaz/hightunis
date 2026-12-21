@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   robots: "noindex, nofollow",
 };
 
-const UPDATED = "20 September 2026";
+const UPDATED = "21 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -170,8 +170,8 @@ export default function PrivacyPage() {
       <Section heading="Where it goes">
         <p>
           Your enquiry is stored in a Supabase database and read through a password-protected
-          administration panel on this site. It is not forwarded to a mailing service, a CRM, an
-          advertiser or a data broker.
+          administration panel on this site. A copy is emailed to our team, and we send you a
+          confirmation email; both go through Resend, our email provider.
         </p>
         <p>
           <strong className="text-black">It is sent to the property when you book.</strong> We
@@ -203,6 +203,10 @@ export default function PrivacyPage() {
             <>
               <strong className="text-black">Vercel</strong>, which hosts and serves the website.
               The deployment region is US East, so pages are served from the United States.
+            </>,
+            <>
+              <strong className="text-black">Resend</strong>, which sends the emails about your
+              enquiry: the copy to our team and your confirmation.
             </>,
           ]}
         />

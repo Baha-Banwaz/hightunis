@@ -3,13 +3,13 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { formatZodError, planEnquirySchema } from "@/lib/validation";
 import { consentRecord } from "@/lib/consent";
-import { sendEmail } from "@/lib/email";
-import { SITE_CONFIG } from "@/lib/site-config";
+import { emailAfterResponse } from "@/lib/enquiry-email/send";
 import { latestPlan } from "@/lib/planner/session";
 import { addOnsText, planSummaryText, removedExperiencesText, removedTransfersText } from "@/lib/planner/plan";
 
 // "Request this plan". Saves the plan as an ordinary inquiry, so it lands in
-// the /admin inbox with the usual status workflow, then emails the team.
+// the /admin inbox with the usual status workflow. Then, after the response,
+// emails the team and sends the guest a confirmation (lib/enquiry-email).
 //
 // The plan is loaded from the session on the server, never taken from the
 // browser, so the prices the team sees are the prices the server worked out.
@@ -100,26 +100,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "We could not record your request. Please try again.", code: "failed" }, { status: 500 });
   }
 
-  const to = process.env.ENQUIRY_EMAIL?.trim() || SITE_CONFIG.emails.hello;
-  const email = await sendEmail({
-    to,
-    subject: `AI trip plan: ${input.name}, ${plan.checkin} to ${plan.checkout}`,
-    replyTo: input.email,
-    text: [
-      `New trip plan request from the website planner.`,
-      ``,
-      `Name: ${input.name}`,
-      `Email: ${input.email}`,
-      `Phone: ${input.phone}`,
-      `Inquiry: ${inquiry.id} (in /admin/inquiries)`,
-      ...(input.locale === "fr" ? [`Language: French (sent from the French site, reply in French)`] : []),
-      ``,
-      message,
-    ].join("\n"),
+  // After the response: the request is saved whatever happens to the emails.
+  emailAfterResponse({
+    inquiryId: String(inquiry.id),
+    locale: input.locale,
+    name: input.name,
+    email: input.email,
+    phone: input.phone,
+    kind: "planner",
+    plan,
+    details: message,
+    removedExperiences: input.removedExperiences ?? [],
+    removedTransfers: input.removedTransfers ?? [],
+    addOns: input.addOns ?? [],
   });
-  // The inquiry is saved either way, and it is the record; a missed email is
-  // logged rather than failing the guest's request.
-  if (!email.sent) console.error("[planner-enquiry] email not sent:", email.reason);
 
   return NextResponse.json({ ok: true }, { status: 201 });
 }

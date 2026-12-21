@@ -398,6 +398,7 @@ export async function GET(
   // rather than a count of whatever happened to be fetched.
   if (collection === "inquiries") {
     const filters = inquiryFilterSchema.safeParse({
+      id: searchParams.get("id") || undefined,
       status: searchParams.get("status") || undefined,
       propertyId: searchParams.get("propertyId") || undefined,
       from: searchParams.get("from") || undefined,
@@ -413,6 +414,7 @@ export async function GET(
     }
 
     const f = filters.data;
+    if (f.id) query = query.eq("id", f.id);
     if (f.status) query = query.eq("status", f.status);
     if (f.propertyId) query = query.eq("property_id", f.propertyId);
 
