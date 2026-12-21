@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   robots: "noindex, nofollow",
 };
 
-const UPDATED = "20 September 2026";
+const UPDATED = "21 December 2026";
 
 export default function TermsPage() {
   return (
