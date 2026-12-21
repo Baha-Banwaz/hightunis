@@ -8,6 +8,6 @@ export default async function Image() {
   return ogCard({
     eyebrow: "The Collection",
     title: "The Collection",
-    subtitle: "Villas, hotels, yachts and restaurants across Tunisia, from Sidi Bou Said to Port El Kantaoui.",
+    subtitle: "Villas and hotels across Tunisia, from Sidi Bou Said to Port El Kantaoui.",
   });
 }
