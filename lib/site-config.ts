@@ -48,4 +48,17 @@ export const SITE_CONFIG = {
     tiktok: "https://tiktok.com/@hightunis",
     linkedin: "https://linkedin.com/company/hightunis",
   },
+  // Our official profiles elsewhere, listed as `sameAs` in the TravelAgency
+  // JSON-LD on every page (both languages), so search engines and AI
+  // assistants can tie them to this site. Exact URLs as the owner gave them;
+  // add one only once it answers 200. The footer and About links read
+  // `social` above, not this list.
+  profiles: [
+    "https://www.crunchbase.com/organization/hightunis",
+    "https://www.linkedin.com/company/hightunis",
+    "https://www.facebook.com/Hightunis",
+    "https://www.instagram.com/hightunis",
+    "https://www.tiktok.com/@hightunis",
+    "https://www.youtube.com/@HighTunis",
+  ],
 } as const;

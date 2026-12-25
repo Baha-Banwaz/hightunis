@@ -54,7 +54,7 @@ export function organizationSchema(locale: Locale = "en") {
       addressCountry: "TN",
     },
     areaServed: { "@type": "Country", name: text.country },
-    sameAs: [SITE_CONFIG.social.instagram, SITE_CONFIG.social.tiktok, SITE_CONFIG.social.linkedin],
+    sameAs: [...SITE_CONFIG.profiles],
     description: text.summary,
     // The languages the team answers guests in.
     knowsLanguage: ["en", "fr", "ar"],
