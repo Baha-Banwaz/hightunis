@@ -60,5 +60,6 @@ export const SITE_CONFIG = {
     "https://www.instagram.com/hightunis",
     "https://www.tiktok.com/@hightunis",
     "https://www.youtube.com/@HighTunis",
+    "https://uk.trustpilot.com/review/hightunis.com",
   ],
 } as const;
